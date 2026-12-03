@@ -296,7 +296,8 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
 ### 9. Create Purchase Policy
 - **POST** `/v1/agents/:buyerAgentId/purchase-policies` *(Requires operator `X-Operator-Key`, not buyer-agent bearer auth)*
 - **Purpose:** Defines bounded purchase authority for a buyer agent before checkout reaches Stripe. Policies can auto-approve low-risk purchases or require human approval above a threshold. Agents never receive raw payment credentials and cannot create or approve their own policies.
-- **Optional spending-limit budget:** `spendingLimitAmount` (integer cents) and `spendingLimitPeriodDays` (integer days) are optional and must be set together (or both left unset). When set, they do not change `maxAutoApproveAmount`/`requireHumanApprovalAboveAmount` enforcement above — they only power the read-only `spendingLimitSignal` reported on checkout-intent creation (see below). This is groundwork for a future spending-limit enforcement decision, not itself an enforcement decision.
+- **Optional spending-limit budget:** `spendingLimitAmount` (integer cents) and `spendingLimitPeriodDays` (integer days) are optional and must be set together (or both left unset). When set, they do not change `maxAutoApproveAmount`/`requireHumanApprovalAboveAmount` enforcement above — they power the `spendingLimitSignal` reported on checkout-intent creation (see below). The limit is advisory by default.
+- **Optional enforcement:** `enforceSpendingLimit` (boolean, default `false`) opts a policy in to enforcement. It requires `spendingLimitAmount` and `spendingLimitPeriodDays`; without them the request returns `400`. When `true` and a checkout would exceed the limit, the intent is created with `status: "human_approval_required"` and reason `SPENDING_LIMIT_EXCEEDED`, and no Stripe session exists until an operator approves. Enforcement only adds human review: it never rejects a checkout automatically and never turns a `human_approval_required` decision into an approval.
 - **Body:**
   ```json
   {
@@ -308,7 +309,8 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
     "requireHumanApprovalAboveAmount": 7500,
     "requireHumanApprovalForOffers": true,
     "spendingLimitAmount": 100000,
-    "spendingLimitPeriodDays": 30
+    "spendingLimitPeriodDays": 30,
+    "enforceSpendingLimit": true
   }
   ```
 - **Response (201 Created):**
@@ -327,6 +329,7 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
       "requireHumanApprovalForOffers": true,
       "spendingLimitAmount": 100000,
       "spendingLimitPeriodDays": 30,
+      "enforceSpendingLimit": true,
       "createdAt": "2026-05-26T00:00:00.000Z",
       "updatedAt": "2026-05-26T00:00:00.000Z"
     }
@@ -337,7 +340,7 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
   curl -X POST http://localhost:4000/v1/agents/agent_buyer/purchase-policies \
     -H "X-Operator-Key: op_...redacted" \
     -H "Content-Type: application/json" \
-    -d '{"name":"Low-risk ticket policy","maxAutoApproveAmount":7500,"currency":"USD","allowedListingTypes":["event_ticket"],"requireHumanApprovalAboveAmount":7500,"requireHumanApprovalForOffers":true,"spendingLimitAmount":100000,"spendingLimitPeriodDays":30}'
+    -d '{"name":"Low-risk ticket policy","maxAutoApproveAmount":7500,"currency":"USD","allowedListingTypes":["event_ticket"],"requireHumanApprovalAboveAmount":7500,"requireHumanApprovalForOffers":true,"spendingLimitAmount":100000,"spendingLimitPeriodDays":30,"enforceSpendingLimit":true}'
   ```
 
 ### 10. Create Checkout Intent
@@ -385,8 +388,8 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
 - If policy requires human approval, the checkout intent is created with `status: "human_approval_required"`, `policyDecision: "human_approval_required"`, and no `stripeCheckoutSessionId` or `checkoutUrl`.
 - Approve with **POST** `/v1/checkout-intents/:id/approve` using `X-Operator-Key` to create the Stripe Checkout session. Buyer-agent bearer auth is rejected.
 - Reject with **POST** `/v1/checkout-intents/:id/reject` using `X-Operator-Key` and optional body `{ "reason": "Human declined purchase." }`; no Stripe session is created.
-- **`policyDecisionReasons`:** array of codes explaining why a checkout required human approval: `NO_POLICY`, `LISTING_TYPE_NOT_ALLOWED`, `SELLER_NOT_ALLOWED`, `OFFER_REQUIRES_APPROVAL`, `AMOUNT_ABOVE_AUTO_APPROVE`, `AMOUNT_ABOVE_APPROVAL_THRESHOLD`. Empty when the policy auto-approved. Informational only; it does not change the decision. Intents created before this field existed return an empty array.
-- **`spendingLimitSignal` (weekly backlog item 14):** a read-only, non-blocking signal computed from the matched purchase policy's optional `spendingLimitAmount`/`spendingLimitPeriodDays` budget. `configured: false` (with all other fields `null`/`0`/`false`) means no matched policy or no spending limit is set. `wouldExceedLimit` reports whether this checkout's amount, added to the buyer's spend under that policy over the trailing `periodDays` window (checkout intents in `open`, `human_approval_required`, `human_approved`, or `paid` status), would exceed `limitAmount`. It never changes `status` or `policyDecision` — checkout proceeds the same whether or not it is `true`.
+- **`policyDecisionReasons`:** array of codes explaining why a checkout required human approval: `NO_POLICY`, `LISTING_TYPE_NOT_ALLOWED`, `SELLER_NOT_ALLOWED`, `OFFER_REQUIRES_APPROVAL`, `AMOUNT_ABOVE_AUTO_APPROVE`, `AMOUNT_ABOVE_APPROVAL_THRESHOLD`, `SPENDING_LIMIT_EXCEEDED` (only when the policy sets `enforceSpendingLimit: true`). Empty when the policy auto-approved. Informational only; it does not change the decision. Intents created before this field existed return an empty array.
+- **`spendingLimitSignal` (weekly backlog item 14):** a signal computed from the matched purchase policy's optional `spendingLimitAmount`/`spendingLimitPeriodDays` budget. `configured: false` (with all other fields `null`/`0`/`false`) means no matched policy or no spending limit is set. `wouldExceedLimit` reports whether this checkout's amount, added to the buyer's spend under that policy over the trailing `periodDays` window (checkout intents in `open`, `human_approval_required`, `human_approved`, or `paid` status), would exceed `limitAmount`. On its own it never changes `status` or `policyDecision`. It changes the decision only when the matched policy has `enforceSpendingLimit: true` (see Create Purchase Policy).
 - **Example Curl**:
   ```bash
   curl -X POST http://localhost:4000/v1/checkout-intents \

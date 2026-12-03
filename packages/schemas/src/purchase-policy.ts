@@ -14,6 +14,7 @@ export const PurchasePolicySchema = z.object({
   requireHumanApprovalForOffers: z.boolean(),
   spendingLimitAmount: z.number().nullable().optional(),
   spendingLimitPeriodDays: z.number().nullable().optional(),
+  enforceSpendingLimit: z.boolean().optional(),
   createdAt: z.date().or(z.string()),
   updatedAt: z.date().or(z.string()),
 });
@@ -36,8 +37,9 @@ export const CreatePurchasePolicySchema = z
     requireHumanApprovalForOffers: z.boolean().default(false),
     // Optional trailing-period spending budget, independent of the
     // per-checkout thresholds above. Leave both unset/null for no spending
-    // limit (today's behavior). When set, this only powers a read-only
-    // signal on checkout-intent creation — it never blocks checkout.
+    // limit (today's behavior). When set, it powers the read-only
+    // `spendingLimitSignal` on checkout-intent creation. It changes the
+    // checkout decision only when `enforceSpendingLimit` is true.
     spendingLimitAmount: z
       .number()
       .int()
@@ -50,6 +52,10 @@ export const CreatePurchasePolicySchema = z
       .positive('Spending limit period must be a positive number of days')
       .nullable()
       .optional(),
+    // Opt-in. When true, a checkout that would exceed the spending limit
+    // requires human approval instead of auto-approving. Requires a spending
+    // limit. Never rejects a checkout.
+    enforceSpendingLimit: z.boolean().default(false),
   })
   .refine(
     (data) =>
@@ -58,7 +64,11 @@ export const CreatePurchasePolicySchema = z
       message: 'spendingLimitAmount and spendingLimitPeriodDays must be set together',
       path: ['spendingLimitPeriodDays'],
     }
-  );
+  )
+  .refine((data) => !data.enforceSpendingLimit || data.spendingLimitAmount != null, {
+    message: 'enforceSpendingLimit requires spendingLimitAmount and spendingLimitPeriodDays',
+    path: ['enforceSpendingLimit'],
+  });
 
 export const CreatePurchasePolicyResponseSchema = z.object({
   purchasePolicy: PurchasePolicySchema,

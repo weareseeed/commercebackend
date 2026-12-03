@@ -13,6 +13,10 @@ Shipped on `master` since v0.2.2 (not yet tagged). PR numbers refer to
 `weareseeed/commercebackend`.
 
 ### Added
+- Opt-in spending-limit enforcement: a purchase policy with `enforceSpendingLimit: true`
+  sends an over-limit checkout to `human_approval_required` (reason
+  `SPENDING_LIMIT_EXCEEDED`). It defaults to off, never auto-rejects, and
+  requires a spending limit on the policy.
 - Purchase-policy spending-limit signal on checkout intents (read-only, does not
   block checkout) (#179).
 - `policyDecisionReasons` on checkout intents, explaining why human approval was

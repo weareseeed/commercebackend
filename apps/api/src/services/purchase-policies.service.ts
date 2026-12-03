@@ -25,6 +25,7 @@ export class PurchasePoliciesService {
         requireHumanApprovalForOffers: input.requireHumanApprovalForOffers,
         spendingLimitAmount: input.spendingLimitAmount ?? null,
         spendingLimitPeriodDays: input.spendingLimitPeriodDays ?? null,
+        enforceSpendingLimit: input.enforceSpendingLimit,
       },
     });
   }

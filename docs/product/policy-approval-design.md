@@ -1,6 +1,6 @@
 # Purchase policy and approval: remaining design
 
-Status: **design proposal for maintainer review.** Item 2 (decision reasons) and the read-only part of item 4 (pending-approval count in operator metrics and dashboard) are implemented; everything else is not.
+Status: **design proposal for maintainer review.** Item 2 (decision reasons), the read-only part of item 4 (pending-approval count in operator metrics and dashboard), and item 1 (opt-in spending-limit enforcement via `enforceSpendingLimit`, off by default) are implemented; everything else is not.
 It touches checkout, so it is `[HUMAN-LED]` per `AGENTS.md`; do not build it
 from the weekly routine.
 
@@ -16,7 +16,7 @@ from the weekly routine.
   approves (`POST /v1/checkout-intents/:id/approve`, creates the session,
   status `human_approved`) or rejects (`.../reject`, status `human_rejected`,
   offer reverts to `accepted`).
-- `spendingLimitSignal` is computed and stored, but never changes the decision.
+- `spendingLimitSignal` is computed and stored. It changes the decision only for policies that set `enforceSpendingLimit: true`.
 - Transitions are readable through the operator checkout event ledger.
 
 ## Gaps this proposal addresses

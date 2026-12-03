@@ -2009,21 +2009,28 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
     describe('Purchase-policy spending-limit signal (weekly backlog item 14)', () => {
       const seedPolicyWithSpendingLimit = (
         agentId: string,
-        overrides: { spendingLimitAmount?: number | null; spendingLimitPeriodDays?: number | null } = {}
+        overrides: {
+          spendingLimitAmount?: number | null;
+          spendingLimitPeriodDays?: number | null;
+          enforceSpendingLimit?: boolean;
+          maxAutoApproveAmount?: number;
+          requireHumanApprovalAboveAmount?: number;
+        } = {}
       ) => {
         const policy = {
           id: `pol_${Math.random().toString(36).substring(2, 11)}`,
           buyerAgentId: agentId,
           name: 'Spending-limit test policy',
           enabled: true,
-          maxAutoApproveAmount: 1_000_000,
+          maxAutoApproveAmount: overrides.maxAutoApproveAmount ?? 1_000_000,
           currency: 'USD',
           allowedListingTypes: [],
           allowedSellerAgentIds: [],
-          requireHumanApprovalAboveAmount: 1_000_000,
+          requireHumanApprovalAboveAmount: overrides.requireHumanApprovalAboveAmount ?? 1_000_000,
           requireHumanApprovalForOffers: false,
           spendingLimitAmount: overrides.spendingLimitAmount ?? 10000,
           spendingLimitPeriodDays: overrides.spendingLimitPeriodDays ?? 30,
+          enforceSpendingLimit: overrides.enforceSpendingLimit ?? false,
           createdAt: new Date(),
           updatedAt: new Date(),
         };
@@ -2243,6 +2250,182 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
         });
 
         expect(response.statusCode).toBe(400);
+      });
+
+      describe('opt-in enforcement (enforceSpendingLimit)', () => {
+        const createCheckout = () =>
+          app.inject({
+            method: 'POST',
+            url: '/v1/checkout-intents',
+            headers: { authorization: `Bearer ${buyerKey}` },
+            payload: {
+              listingId: testListingId,
+              quantity: 1,
+              successUrl: 'http://localhost:3000/success',
+              cancelUrl: 'http://localhost:3000/cancel',
+            },
+          });
+
+        const seedPaidSpend = (policyId: string, amountTotal: number) =>
+          mockDb.checkoutIntents.push({
+            id: `chk_spend_${Math.random().toString(36).substring(2, 9)}`,
+            listingId: testListingId,
+            buyerAgentId: buyerId,
+            sellerAgentId: sellerId,
+            quantity: 1,
+            amountSubtotal: amountTotal,
+            amountTotal,
+            currency: 'USD',
+            status: 'paid',
+            purchasePolicyId: policyId,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+
+        it('auto-approves a checkout inside the limit and creates a Stripe session', async () => {
+          seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 10000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: true,
+          });
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          const data = JSON.parse(response.body);
+          // Listing price is 5000, nothing spent yet: 5000 <= 10000.
+          expect(data.checkoutIntent.spendingLimitSignal.wouldExceedLimit).toBe(false);
+          expect(data.checkoutIntent.status).toBe('open');
+          expect(data.checkoutIntent.policyDecision).toBe('policy_approved');
+          expect(data.checkoutIntent.policyDecisionReasons).toEqual([]);
+          expect(data.checkoutIntent.checkoutUrl).toContain('https://checkout.stripe.com/');
+        });
+
+        it('requires human approval for a checkout above the limit and creates no Stripe session', async () => {
+          const policy = seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 8000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: true,
+          });
+          seedPaidSpend(policy.id, 6000);
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          const data = JSON.parse(response.body);
+          // Prior spend 6000 + this checkout's 5000 = 11000 > 8000.
+          expect(data.checkoutIntent.spendingLimitSignal.wouldExceedLimit).toBe(true);
+          expect(data.checkoutIntent.status).toBe('human_approval_required');
+          expect(data.checkoutIntent.policyDecision).toBe('human_approval_required');
+          expect(data.checkoutIntent.policyDecisionReasons).toEqual(['SPENDING_LIMIT_EXCEEDED']);
+          expect(data.checkoutIntent.checkoutUrl ?? null).toBeNull();
+          expect(data.checkoutIntent.stripeCheckoutSessionId ?? null).toBeNull();
+        });
+
+        it('keeps the limit advisory when enforceSpendingLimit is false', async () => {
+          const policy = seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 8000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: false,
+          });
+          seedPaidSpend(policy.id, 6000);
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          const data = JSON.parse(response.body);
+          expect(data.checkoutIntent.spendingLimitSignal.wouldExceedLimit).toBe(true);
+          expect(data.checkoutIntent.status).toBe('open');
+          expect(data.checkoutIntent.policyDecision).toBe('policy_approved');
+          expect(data.checkoutIntent.policyDecisionReasons).toEqual([]);
+        });
+
+        it('records both reasons when the amount threshold and the limit both require approval', async () => {
+          seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 4000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: true,
+            maxAutoApproveAmount: 1000,
+            requireHumanApprovalAboveAmount: 1000,
+          });
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          const data = JSON.parse(response.body);
+          expect(data.checkoutIntent.status).toBe('human_approval_required');
+          expect(data.checkoutIntent.policyDecisionReasons).toEqual(
+            expect.arrayContaining([
+              'AMOUNT_ABOVE_AUTO_APPROVE',
+              'AMOUNT_ABOVE_APPROVAL_THRESHOLD',
+              'SPENDING_LIMIT_EXCEEDED',
+            ])
+          );
+        });
+
+        it('lets only the operator approve an over-limit intent', async () => {
+          const policy = seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 8000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: true,
+          });
+          seedPaidSpend(policy.id, 6000);
+
+          const created = JSON.parse((await createCheckout()).body);
+          const intentId = created.checkoutIntent.id;
+
+          const agentApprove = await app.inject({
+            method: 'POST',
+            url: `/v1/checkout-intents/${intentId}/approve`,
+            headers: { authorization: `Bearer ${buyerKey}` },
+          });
+          expect(agentApprove.statusCode).toBeGreaterThanOrEqual(400);
+
+          const operatorApprove = await app.inject({
+            method: 'POST',
+            url: `/v1/checkout-intents/${intentId}/approve`,
+            headers: operatorHeaders,
+          });
+          expect(operatorApprove.statusCode).toBe(200);
+          expect(JSON.parse(operatorApprove.body).checkoutIntent.status).toBe('human_approved');
+        });
+
+        it('lets operators create a policy that enforces the limit', async () => {
+          const response = await app.inject({
+            method: 'POST',
+            url: `/v1/agents/${buyerId}/purchase-policies`,
+            headers: operatorHeaders,
+            payload: {
+              name: 'Enforced monthly budget',
+              maxAutoApproveAmount: 50000,
+              currency: 'USD',
+              requireHumanApprovalAboveAmount: 50000,
+              spendingLimitAmount: 100000,
+              spendingLimitPeriodDays: 30,
+              enforceSpendingLimit: true,
+            },
+          });
+
+          expect(response.statusCode).toBe(201);
+          expect(JSON.parse(response.body).purchasePolicy.enforceSpendingLimit).toBe(true);
+        });
+
+        it('rejects enforceSpendingLimit on a policy without a spending limit', async () => {
+          const response = await app.inject({
+            method: 'POST',
+            url: `/v1/agents/${buyerId}/purchase-policies`,
+            headers: operatorHeaders,
+            payload: {
+              name: 'Enforcement without a budget',
+              maxAutoApproveAmount: 50000,
+              currency: 'USD',
+              requireHumanApprovalAboveAmount: 50000,
+              enforceSpendingLimit: true,
+            },
+          });
+
+          expect(response.statusCode).toBe(400);
+        });
       });
     });
   });

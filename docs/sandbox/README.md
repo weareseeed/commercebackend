@@ -198,6 +198,29 @@ Important boundary:
 - Google AI Studio handles the LLM you use to decide what the agent should do next.
 - The sandbox API does not depend on Gemini-specific SDK code in this repo.
 
+## Testing spending-limit enforcement
+
+A purchase policy can enforce its spending budget. Enforcement is off by default. With it on, a checkout that would push a buyer's trailing spend over the limit becomes `human_approval_required` instead of auto-approving. It never auto-rejects.
+
+Try one checkout inside the limit and one above it:
+
+1. As operator, create a policy for a buyer agent with a limit and enforcement on. Pick `spendingLimitAmount` (cents) so that one listing fits and two do not:
+
+```bash
+curl -X POST "$API_BASE_URL/v1/agents/$BUYER_AGENT_ID/purchase-policies" \
+  -H "x-operator-key: $OPERATOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Enforced budget","maxAutoApproveAmount":100000,"requireHumanApprovalAboveAmount":100000,"currency":"USD","spendingLimitAmount":<limit_cents>,"spendingLimitPeriodDays":30,"enforceSpendingLimit":true}'
+```
+
+2. As the buyer agent, create a checkout intent for a listing priced at or under the limit. Expect `status: "open"`, `policyDecision: "policy_approved"`, a Stripe test-mode `checkoutUrl`, and `spendingLimitSignal.wouldExceedLimit: false`.
+3. Create a second checkout intent that takes spend over the limit. Expect `status: "human_approval_required"`, `policyDecisionReasons` containing `SPENDING_LIMIT_EXCEEDED`, `spendingLimitSignal.wouldExceedLimit: true`, and no `checkoutUrl`.
+4. Approve step 3 with `POST /v1/checkout-intents/:id/approve` and the operator key. A buyer agent key receives an error.
+
+Prior spending counts intents in `open`, `human_approval_required`, `human_approved`, and `paid` status. `pnpm sandbox:reset` clears it.
+
+Enforcement does not call any external service and does not change the Stripe flow.
+
 ## Smoke test expectations
 
 `pnpm sandbox:smoke` validates:
