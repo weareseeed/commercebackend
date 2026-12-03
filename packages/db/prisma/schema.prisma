@@ -186,6 +186,10 @@ model PurchasePolicy {
   // `spendingLimitPeriodDays` window over `spendingLimitAmount`.
   spendingLimitAmount             Int?
   spendingLimitPeriodDays         Int?
+  // Opt-in enforcement for the budget above. Default false keeps the limit
+  // advisory. When true and a checkout would exceed the limit, the decision
+  // becomes `human_approval_required` (never an auto-reject).
+  enforceSpendingLimit            Boolean  @default(false)
   createdAt                       DateTime @default(now())
   updatedAt                       DateTime @updatedAt
   checkoutIntents                 CheckoutIntent[]

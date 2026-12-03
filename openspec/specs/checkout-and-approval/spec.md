@@ -50,11 +50,33 @@ SHALL NOT approve their own checkouts or create policies.
 - **WHEN** a buyer agent calls the approve endpoint
 - **THEN** the request is rejected
 
-### Requirement: Spending limit is advisory
+### Requirement: Spending limit is advisory unless enforced
 `spendingLimitSignal` SHALL report whether a checkout would exceed an optional
-policy budget and SHALL NOT change `status` or `policyDecision`.
+policy budget. When the policy does not set `enforceSpendingLimit`, it SHALL NOT
+change `status` or `policyDecision`.
 
-#### Scenario: Over the limit
+#### Scenario: Over the limit, not enforced
 - **WHEN** a checkout would exceed the configured spending limit
+- **AND** the policy has `enforceSpendingLimit` false
 - **THEN** `wouldExceedLimit` is true
 - **AND** `status` and `policyDecision` are the same as without the limit
+
+### Requirement: Opt-in spending-limit enforcement
+A policy with `enforceSpendingLimit` true SHALL require human approval for a
+checkout that would exceed its spending limit. Enforcement SHALL only add human
+review: it SHALL NOT reject a checkout and SHALL NOT approve one. A policy SHALL
+NOT enable enforcement without a spending limit.
+
+#### Scenario: Over the limit, enforced
+- **WHEN** a checkout would exceed the spending limit of a policy with `enforceSpendingLimit` true
+- **THEN** `status` and `policyDecision` are `human_approval_required`
+- **AND** `policyDecisionReasons` includes `SPENDING_LIMIT_EXCEEDED`
+- **AND** no Stripe session is created until an operator approves
+
+#### Scenario: Inside the limit, enforced
+- **WHEN** a checkout stays within the spending limit and meets the other policy thresholds
+- **THEN** the checkout is auto-approved and a Stripe session is created
+
+#### Scenario: Enforcement without a limit
+- **WHEN** an operator creates a policy with `enforceSpendingLimit` true and no spending limit
+- **THEN** the request is rejected with a validation error

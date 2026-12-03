@@ -46,6 +46,7 @@
     "woocommerce_catalog_connector_spike",
     "agent_reputation_signal",
     "purchase_policy_spending_limit_signal",
+    "purchase_policy_spending_limit_enforcement_opt_in",
     "agent_negotiation_flow_example",
     "reputation_aware_search_ranking_signal"
   ],

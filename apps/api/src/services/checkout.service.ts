@@ -12,7 +12,8 @@ export type PolicyDecisionReason =
   | 'SELLER_NOT_ALLOWED'
   | 'OFFER_REQUIRES_APPROVAL'
   | 'AMOUNT_ABOVE_AUTO_APPROVE'
-  | 'AMOUNT_ABOVE_APPROVAL_THRESHOLD';
+  | 'AMOUNT_ABOVE_APPROVAL_THRESHOLD'
+  | 'SPENDING_LIMIT_EXCEEDED';
 
 // Checkout intents in these statuses represent spend that is either
 // committed (awaiting a human or Stripe outcome) or completed. Statuses that
@@ -385,6 +386,14 @@ export class CheckoutService {
         buyerAgentId,
         amountTotal
       );
+
+      // Opt-in enforcement. This only ever moves a checkout toward human
+      // review: it never auto-rejects and never turns a human_approval_required
+      // decision into an approval.
+      if (policyEvaluation.purchasePolicy?.enforceSpendingLimit === true && spendingLimitSignal.wouldExceedLimit) {
+        policyEvaluation.policyDecision = 'human_approval_required';
+        policyEvaluation.reasons.push('SPENDING_LIMIT_EXCEEDED');
+      }
 
       return await tx.checkoutIntent.create({
         data: {
