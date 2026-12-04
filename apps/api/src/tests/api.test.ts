@@ -428,6 +428,11 @@ vi.mock('@commercebackend/db', () => {
     },
     $transaction: vi.fn(async (cb) => cb(prismaMock)),
     $queryRawUnsafe: vi.fn(async (query, ...params) => {
+      if (query.includes('"PurchasePolicy"') && query.includes('FOR UPDATE')) {
+        const id = params[0];
+        const policy = mockDb.purchasePolicies.find((p) => p.id === id);
+        return policy ? [policy] : [];
+      }
       if (query.includes('SELECT * FROM "Listing" WHERE id = $1 FOR UPDATE') || query.includes('FOR UPDATE')) {
         const id = params[0];
         const listing = mockDb.listings.find((l) => l.id === id);
@@ -2425,6 +2430,38 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
           });
 
           expect(response.statusCode).toBe(400);
+        });
+
+        it('locks the purchase policy row before reading prior spend, to serialize concurrent checkouts under the same policy', async () => {
+          const policy = seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 10000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: true,
+          });
+          const lockSpy = vi.mocked(prisma.$queryRawUnsafe);
+          lockSpy.mockClear();
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          const lockCalls = lockSpy.mock.calls.filter(
+            ([query]) => typeof query === 'string' && query.includes('"PurchasePolicy"') && query.includes('FOR UPDATE')
+          );
+          expect(lockCalls).toHaveLength(1);
+          expect(lockCalls[0][1]).toBe(policy.id);
+        });
+
+        it('does not lock any purchase policy row when the buyer has none configured', async () => {
+          const lockSpy = vi.mocked(prisma.$queryRawUnsafe);
+          lockSpy.mockClear();
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          const lockCalls = lockSpy.mock.calls.filter(
+            ([query]) => typeof query === 'string' && query.includes('"PurchasePolicy"') && query.includes('FOR UPDATE')
+          );
+          expect(lockCalls).toHaveLength(0);
         });
       });
     });

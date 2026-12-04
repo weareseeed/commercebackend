@@ -1,4 +1,4 @@
-import { prisma } from '@commercebackend/db';
+import { prisma, Prisma } from '@commercebackend/db';
 import { CreateCheckoutIntentInput, SpendingLimitSignal } from '@commercebackend/schemas';
 import { createStripeCheckoutSession } from '@commercebackend/payments-stripe';
 import { ListingsService } from './listings.service';
@@ -93,7 +93,16 @@ export class CheckoutService {
   // trailing `spendingLimitPeriodDays` window over `spendingLimitAmount`. It
   // never changes `status` or `policyDecision` above — a human/operator
   // consumes it as groundwork for a future enforcement decision.
+  //
+  // Must run inside `createCheckoutIntent`'s transaction and read through
+  // `tx`, not the root `prisma` client: two concurrent checkouts against
+  // different listings under the same purchase policy only serialize via the
+  // per-listing `FOR UPDATE` lock below, which doesn't contend between them.
+  // Locking the PurchasePolicy row here forces the second checkout to wait
+  // until the first commits, so its spend total reflects the first's intent
+  // instead of a stale snapshot both could otherwise read and both pass.
   private static async evaluateSpendingLimitSignal(
+    tx: Prisma.TransactionClient,
     purchasePolicy: { id: string; spendingLimitAmount: number | null; spendingLimitPeriodDays: number | null } | null,
     buyerAgentId: string,
     amountTotal: number
@@ -109,9 +118,11 @@ export class CheckoutService {
       };
     }
 
+    await tx.$queryRawUnsafe('SELECT 1 FROM "PurchasePolicy" WHERE id = $1 FOR UPDATE', purchasePolicy.id);
+
     const periodStart = new Date(Date.now() - purchasePolicy.spendingLimitPeriodDays * MS_PER_DAY);
 
-    const recentIntents = await prisma.checkoutIntent.findMany({
+    const recentIntents = await tx.checkoutIntent.findMany({
       where: {
         buyerAgentId,
         purchasePolicyId: purchasePolicy.id,
@@ -382,6 +393,7 @@ export class CheckoutService {
       );
 
       const spendingLimitSignal = await CheckoutService.evaluateSpendingLimitSignal(
+        tx,
         policyEvaluation.purchasePolicy,
         buyerAgentId,
         amountTotal
