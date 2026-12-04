@@ -185,13 +185,13 @@ Every weekly item should ladder up to one of these long-horizon epics:
   an operator can audit import outcomes without a raw API call. _DoD:_ the
   operator dashboard lists seeded sync logs across at least two connectors,
   newest first; tests cover the view. — [#212](https://github.com/weareseeed/commercebackend/pull/212)
-- [ ] **22. Checkout event ledger exposed via MCP (read-only).** Groundwork
+- [x] **22. Checkout event ledger exposed via MCP (read-only).** Groundwork
   for the Protocol leadership epic: expose the existing checkout event
   ledger endpoint (item 16, operator-gated) as an MCP resource/tool in
   `packages/mcp` so MCP clients have parity with the native API, matching
   `docs/api/mcp-tool-spec.md` conventions. _DoD:_ an MCP client can fetch the
   ordered transition history for a seeded checkout intent id; tests cover
-  the tool.
+  the tool. — [#216](https://github.com/weareseeed/commercebackend/pull/216)
 - [ ] **23. MCP negotiation tool parity (counter, reject, cancel, accept-counter).**
   Groundwork for the Protocol leadership epic: `packages/mcp` exposes
   `create_offer` and `accept_offer` but not the rest of the negotiation
