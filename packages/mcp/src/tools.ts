@@ -82,6 +82,10 @@ const GetAgentInput = z.object({
   agent_id: z.string().min(1, 'agent_id is required'),
 });
 
+const GetCheckoutEventLedgerInput = z.object({
+  checkout_intent_id: z.string().min(1, 'checkout_intent_id is required'),
+});
+
 const UpdateFulfillmentInput = UpdateFulfillmentSchema.extend({
   order_id: z.string().min(1, 'order_id is required'),
 });
@@ -233,6 +237,26 @@ export const toolDefinitions = [
       return jsonResult(data);
     },
   } satisfies ToolDefinition<typeof GetAgentInput>,
+
+  {
+    name: 'commercebackend_get_checkout_event_ledger',
+    title: 'Get a checkout intent event ledger',
+    description:
+      'Fetch the ordered transition history for a checkout intent (created, human-approval-flow steps, ' +
+      'paid, fulfillment_updated, and any matching CHECKOUT_PERSISTENCE_FAILED critical event). Maps to ' +
+      'GET /v1/operator/checkout-intents/:id/events. Operator-gated: requires ' +
+      'COMMERCEBACKEND_OPERATOR_API_KEY to be configured (a Seeed LLC operator key, distinct from the ' +
+      'agent bearer key); fails with a clear error otherwise. Read-only audit groundwork for the ' +
+      'Operational credibility epic; it never changes checkout behavior.',
+    inputSchema: GetCheckoutEventLedgerInput,
+    mutating: false,
+    handler: async (args, { client }) => {
+      const data = await client.getWithOperatorKey(
+        `/v1/operator/checkout-intents/${encodeURIComponent(args.checkout_intent_id)}/events`
+      );
+      return jsonResult(data);
+    },
+  } satisfies ToolDefinition<typeof GetCheckoutEventLedgerInput>,
 
   {
     name: 'commercebackend_update_fulfillment_status',

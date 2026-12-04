@@ -87,4 +87,49 @@ describe('CommerceBackendClient', () => {
     await expect(client.get('https://evil.test/steal')).rejects.toThrow(/unexpected host/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  describe('getWithOperatorKey', () => {
+    it('sends X-Operator-Key instead of the agent bearer key', async () => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ checkoutIntentId: 'chk_1', status: 'paid', events: [] }), {
+          status: 200,
+        })
+      );
+
+      const client = new CommerceBackendClient({ ...config, operatorApiKey: 'op_secret' });
+      const result = await client.getWithOperatorKey('/v1/operator/checkout-intents/chk_1/events');
+
+      expect(result).toEqual({ checkoutIntentId: 'chk_1', status: 'paid', events: [] });
+      const [, init] = fetchMock.mock.calls[0];
+      expect(init.headers).toEqual({ 'content-type': 'application/json', 'x-operator-key': 'op_secret' });
+      expect(init.headers.authorization).toBeUndefined();
+    });
+
+    it('throws without calling fetch when operatorApiKey is not configured', async () => {
+      const client = new CommerceBackendClient(config);
+
+      await expect(client.getWithOperatorKey('/v1/operator/checkout-intents/chk_1/events')).rejects.toThrow(
+        /COMMERCEBACKEND_OPERATOR_API_KEY/
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('never includes the operator key in a thrown API error', async () => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: 'CHECKOUT_INTENT_NOT_FOUND', message: 'not found' } }), {
+          status: 404,
+        })
+      );
+
+      const client = new CommerceBackendClient({ ...config, operatorApiKey: 'op_secret' });
+      try {
+        await client.getWithOperatorKey('/v1/operator/checkout-intents/missing/events');
+        expect.fail('expected request to throw');
+      } catch (error) {
+        expect(error).toBeInstanceOf(CommerceBackendApiError);
+        expect(JSON.stringify(error)).not.toContain('op_secret');
+        expect((error as Error).message).not.toContain('op_secret');
+      }
+    });
+  });
 });

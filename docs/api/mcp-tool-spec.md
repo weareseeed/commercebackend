@@ -47,6 +47,7 @@ Optional environment variables:
 | ---------------------------------- | --------------------------------------------------------------------------------------- |
 | `COMMERCEBACKEND_DEFAULT_CURRENCY` | Default ISO currency code for examples; default `usd`.                                  |
 | `COMMERCEBACKEND_DRY_RUN`          | When `true`, validate inputs and describe intended calls without changing server state. |
+| `COMMERCEBACKEND_OPERATOR_API_KEY` | Operator key for operator-gated tools (currently `commercebackend_get_checkout_event_ledger`), sent as `X-Operator-Key`. Distinct from `COMMERCEBACKEND_API_KEY`. Only needed for those tools. |
 
 Authentication rule: every tool that calls protected CommerceBackend endpoints must send:
 
@@ -223,6 +224,42 @@ omits `ownerEmail` and includes the `reputation` object (checkout completion
 rates and offer acceptance rates, split by buyer/seller role). This is
 groundwork for a future purchase-policy trust check; it is read-only and does
 not itself block or approve anything.
+
+### `commercebackend_get_checkout_event_ledger`
+
+Fetch the ordered transition history for a checkout intent (weekly backlog
+item 22, parity for weekly backlog item 16).
+
+Maps to:
+
+```text
+GET /v1/operator/checkout-intents/:id/events
+```
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "required": ["checkout_intent_id"],
+  "properties": {
+    "checkout_intent_id": { "type": "string" }
+  }
+}
+```
+
+The response mirrors `GET /v1/operator/checkout-intents/:id/events` (see
+`docs/api/native-api.md`): `created`, approval-flow transitions
+(`human_approval_requested`, `human_approved`, `human_rejected`), `paid`,
+`fulfillment_updated`, and any matching `CHECKOUT_PERSISTENCE_FAILED`
+critical event, synthesized at request time rather than read from a
+dedicated event table. This tool is **operator-gated**: it requires
+`COMMERCEBACKEND_OPERATOR_API_KEY` to be configured (a Seeed LLC operator
+key, sent as `X-Operator-Key`, distinct from the `COMMERCEBACKEND_API_KEY`
+agent bearer key used by every other tool); calling it without that
+variable set fails with a clear configuration error instead of silently
+falling back to the agent key. Read-only; it never changes checkout
+behavior. Returns `404 CHECKOUT_INTENT_NOT_FOUND` if the id does not exist.
 
 ### `commercebackend_get_order`
 
