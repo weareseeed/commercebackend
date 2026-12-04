@@ -51,13 +51,18 @@ export class CommerceBackendClient {
     return url.toString();
   }
 
-  private async request<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
+  private async request<T>(
+    method: 'GET' | 'POST' | 'PATCH',
+    path: string,
+    body?: unknown,
+    authHeaders?: Record<string, string>
+  ): Promise<T> {
     const url = this.buildUrl(path);
     const response = await fetch(url, {
       method,
       headers: {
         'content-type': 'application/json',
-        authorization: `Bearer ${this.config.apiKey}`,
+        ...(authHeaders ?? { authorization: `Bearer ${this.config.apiKey}` }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -82,5 +87,20 @@ export class CommerceBackendClient {
 
   patch<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>('PATCH', path, body);
+  }
+
+  /**
+   * GET for operator-gated endpoints (`X-Operator-Key`, not the agent bearer
+   * key). Throws a plain `Error` — never a `CommerceBackendApiError` — when
+   * `COMMERCEBACKEND_OPERATOR_API_KEY` is not configured, so callers can tell
+   * "misconfigured tool" apart from "the API rejected the request".
+   */
+  async getWithOperatorKey<T>(path: string): Promise<T> {
+    if (!this.config.operatorApiKey) {
+      throw new Error(
+        'COMMERCEBACKEND_OPERATOR_API_KEY is required for this operator-gated tool'
+      );
+    }
+    return this.request<T>('GET', path, undefined, { 'x-operator-key': this.config.operatorApiKey });
   }
 }

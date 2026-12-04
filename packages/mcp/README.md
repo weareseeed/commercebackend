@@ -19,6 +19,7 @@ This package implements the contract in [`docs/api/mcp-tool-spec.md`](../../docs
 | `commercebackend_create_checkout_intent`       | `POST /v1/checkout-intents`              |
 | `commercebackend_get_agent`                    | `GET /v1/agents/:id`                     |
 | `commercebackend_get_order`                    | `GET /v1/orders/:id`                     |
+| `commercebackend_get_checkout_event_ledger`    | `GET /v1/operator/checkout-intents/:id/events` (operator-gated) |
 | `commercebackend_update_fulfillment_status`    | `POST /v1/orders/:id/fulfillment`        |
 
 Read-only doc resources are also exposed (`commercebackend://docs/...`, `commercebackend://agent-skill-kit/...`); see the tool spec for the full list.
@@ -31,6 +32,7 @@ Read-only doc resources are also exposed (`commercebackend://docs/...`, `commerc
 | `COMMERCEBACKEND_API_KEY`           | yes      | Bearer key for an existing CommerceBackend agent. Never logged or echoed back.   |
 | `COMMERCEBACKEND_DEFAULT_CURRENCY`  | no       | Default ISO currency code for examples; default `usd`.                          |
 | `COMMERCEBACKEND_DRY_RUN`           | no       | When `true`, every mutating tool describes the intended request and stops there. |
+| `COMMERCEBACKEND_OPERATOR_API_KEY`  | no       | Seeed LLC operator key, sent as `X-Operator-Key`, for operator-gated tools (`commercebackend_get_checkout_event_ledger`). Never logged or echoed back. |
 
 ## Run locally
 

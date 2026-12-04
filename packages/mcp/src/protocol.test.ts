@@ -37,7 +37,45 @@ describe('MCP protocol round-trip', () => {
     const client = await connectedClient();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toContain('commercebackend_search_listings');
-    expect(tools.length).toBe(10);
+    expect(tools.length).toBe(11);
+  });
+
+  it('runs commercebackend_get_checkout_event_ledger against a mocked API with an operator key configured', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          checkoutIntentId: 'chk_abc123',
+          status: 'paid',
+          events: [{ type: 'created', occurredAt: '2026-09-04T00:00:00.000Z' }],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { server } = buildServer({
+      apiUrl: 'https://api.example.test',
+      apiKey: 'sk_test_secret',
+      defaultCurrency: 'usd',
+      dryRun: false,
+      operatorApiKey: 'op_test_secret',
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'test-client', version: '0.0.0' });
+    await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+
+    const result = await client.callTool({
+      name: 'commercebackend_get_checkout_event_ledger',
+      arguments: { checkout_intent_id: 'chk_abc123' },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/v1/operator/checkout-intents/chk_abc123/events',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({ 'x-operator-key': 'op_test_secret' }),
+      })
+    );
   });
 
   it('runs commercebackend_get_agent against a mocked API', async () => {

@@ -17,6 +17,7 @@ function makeClient() {
     get: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
+    getWithOperatorKey: vi.fn(),
   } satisfies Partial<CommerceBackendClient> as unknown as CommerceBackendClient;
 }
 
@@ -39,6 +40,7 @@ describe('tool catalog', () => {
         'commercebackend_create_listing',
         'commercebackend_create_offer',
         'commercebackend_get_agent',
+        'commercebackend_get_checkout_event_ledger',
         'commercebackend_get_listing',
         'commercebackend_get_order',
         'commercebackend_search_listings',
@@ -161,6 +163,76 @@ describe('commercebackend_get_agent', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Agent not found');
+  });
+});
+
+describe('commercebackend_get_checkout_event_ledger', () => {
+  it('maps to GET /v1/operator/checkout-intents/:id/events via the operator-key client method', async () => {
+    const client = makeClient();
+    (client.getWithOperatorKey as ReturnType<typeof vi.fn>).mockResolvedValue({
+      checkoutIntentId: 'chk_abc123',
+      status: 'paid',
+      events: [{ type: 'created', occurredAt: '2026-09-04T00:00:00.000Z' }],
+    });
+    const ctx: ToolContext = { client, config: makeConfig({ operatorApiKey: 'op_test' }) };
+
+    const result = await invokeTool(
+      getTool('commercebackend_get_checkout_event_ledger'),
+      { checkout_intent_id: 'chk_abc123' },
+      ctx
+    );
+
+    expect(client.getWithOperatorKey).toHaveBeenCalledWith(
+      '/v1/operator/checkout-intents/chk_abc123/events'
+    );
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toContain('"status": "paid"');
+  });
+
+  it('rejects missing checkout_intent_id without calling the API', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    const result = await invokeTool(getTool('commercebackend_get_checkout_event_ledger'), {}, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(client.getWithOperatorKey).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a missing COMMERCEBACKEND_OPERATOR_API_KEY as an isError result', async () => {
+    const client = makeClient();
+    (client.getWithOperatorKey as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('COMMERCEBACKEND_OPERATOR_API_KEY is required for this operator-gated tool')
+    );
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    const result = await invokeTool(
+      getTool('commercebackend_get_checkout_event_ledger'),
+      { checkout_intent_id: 'chk_abc123' },
+      ctx
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('COMMERCEBACKEND_OPERATOR_API_KEY');
+  });
+
+  it('surfaces a 404 CHECKOUT_INTENT_NOT_FOUND as an isError result', async () => {
+    const client = makeClient();
+    (client.getWithOperatorKey as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new CommerceBackendApiError(404, 'Checkout intent not found', {
+        error: { code: 'CHECKOUT_INTENT_NOT_FOUND', message: 'Checkout intent not found' },
+      })
+    );
+    const ctx: ToolContext = { client, config: makeConfig({ operatorApiKey: 'op_test' }) };
+
+    const result = await invokeTool(
+      getTool('commercebackend_get_checkout_event_ledger'),
+      { checkout_intent_id: 'missing' },
+      ctx
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Checkout intent not found');
   });
 });
 
