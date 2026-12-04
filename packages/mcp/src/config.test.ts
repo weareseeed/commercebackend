@@ -64,4 +64,23 @@ describe('loadRuntimeConfigFromEnv', () => {
     expect(config.defaultCurrency).toBe('eur');
     expect(config.dryRun).toBe(true);
   });
+
+  it('leaves operatorApiKey undefined when COMMERCEBACKEND_OPERATOR_API_KEY is not set', () => {
+    const config = loadRuntimeConfigFromEnv({
+      COMMERCEBACKEND_API_URL: 'http://localhost:4000',
+      COMMERCEBACKEND_API_KEY: 'sk_test',
+    });
+
+    expect(config.operatorApiKey).toBeUndefined();
+  });
+
+  it('reads COMMERCEBACKEND_OPERATOR_API_KEY', () => {
+    const config = loadRuntimeConfigFromEnv({
+      COMMERCEBACKEND_API_URL: 'http://localhost:4000',
+      COMMERCEBACKEND_API_KEY: 'sk_test',
+      COMMERCEBACKEND_OPERATOR_API_KEY: '  op_test  ',
+    });
+
+    expect(config.operatorApiKey).toBe('op_test');
+  });
 });

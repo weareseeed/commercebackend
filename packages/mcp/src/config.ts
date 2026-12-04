@@ -3,6 +3,13 @@ export interface RuntimeConfig {
   apiKey: string;
   defaultCurrency: string;
   dryRun: boolean;
+  /**
+   * Optional `X-Operator-Key` for operator-gated endpoints (e.g. the checkout
+   * event ledger). Distinct from `apiKey`, which authenticates as an agent.
+   * Tools that need it fail with a clear error when it is not configured,
+   * rather than silently falling back to the agent bearer key.
+   */
+  operatorApiKey?: string;
 }
 
 /**
@@ -40,5 +47,6 @@ export function loadRuntimeConfigFromEnv(env: NodeJS.ProcessEnv = process.env): 
     apiKey,
     defaultCurrency: (env.COMMERCEBACKEND_DEFAULT_CURRENCY?.trim() || 'usd').toLowerCase(),
     dryRun: env.COMMERCEBACKEND_DRY_RUN?.trim().toLowerCase() === 'true',
+    operatorApiKey: env.COMMERCEBACKEND_OPERATOR_API_KEY?.trim() || undefined,
   };
 }
