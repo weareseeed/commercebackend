@@ -166,7 +166,12 @@ export class CommerceBackendClient {
     return this.request<{ checkoutIntent: any }>('/v1/checkout-intents', {
       method: 'POST',
       body: JSON.stringify(input),
-      ...(options.idempotencyKey ? { headers: { 'Idempotency-Key': options.idempotencyKey } } : {}),
+      // `!== undefined`, not truthiness: an empty key must reach the server and
+      // get INVALID_IDEMPOTENCY_KEY, not silently turn a retry-safe call into
+      // an unprotected one.
+      ...(options.idempotencyKey !== undefined
+        ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
+        : {}),
     });
   }
 
