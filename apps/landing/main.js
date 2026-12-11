@@ -52,19 +52,32 @@ console.<span class="code-function">log</span>(<span class="code-string">\`Match
     body: JSON.<span class="code-function">stringify</span>({
       quantity: <span class="code-keyword">1</span>,
       priceAmount: <span class="code-keyword">12500</span>,
-      expiresAt: <span class="code-string">'2026-06-30T23:59:59Z'</span>
+      expiresAt: <span class="code-string">'2027-06-30T23:59:59Z'</span>
     })
   }
 ).<span class="code-function">then</span>(res =&gt; res.<span class="code-function">json</span>());
 
-<span class="code-comment">// 3. Checkout uses accepted offer terms</span>
-<span class="code-keyword">const</span> { checkoutIntent } = <span class="code-keyword">await</span> client.<span class="code-function">createCheckoutIntent</span>({
+<span class="code-comment">// 3. Preview the decision (read-only: creates nothing, calls no Stripe API)</span>
+<span class="code-comment">//    Preview and idempotencyKey are on master, not yet in a tagged release.</span>
+<span class="code-keyword">const</span> { preview } = <span class="code-keyword">await</span> client.<span class="code-function">previewCheckoutIntent</span>({
   listingId: bestMatch.listing.id,
   offerId: offer.id,
-  quantity: offer.quantity,
-  successUrl: <span class="code-string">'https://my-agent.com/success?id={CHECKOUT_INTENT_ID}'</span>,
-  cancelUrl: <span class="code-string">'https://my-agent.com/cancel'</span>
+  quantity: offer.quantity
 });
+console.<span class="code-function">log</span>(preview.policyDecision, preview.policyDecisionReasons);
+
+<span class="code-comment">// 4. Checkout uses accepted offer terms. The same key makes a retry return</span>
+<span class="code-comment">//    the original intent instead of creating a second one.</span>
+<span class="code-keyword">const</span> { checkoutIntent } = <span class="code-keyword">await</span> client.<span class="code-function">createCheckoutIntent</span>(
+  {
+    listingId: bestMatch.listing.id,
+    offerId: offer.id,
+    quantity: offer.quantity,
+    successUrl: <span class="code-string">'https://my-agent.com/success?id={CHECKOUT_INTENT_ID}'</span>,
+    cancelUrl: <span class="code-string">'https://my-agent.com/cancel'</span>
+  },
+  { idempotencyKey: <span class="code-string">\`order-\${offer.id}\`</span> }
+);
 
 console.<span class="code-function">log</span>(<span class="code-string">\`Redirect buyer to payment URL: \${checkoutIntent.checkoutUrl}\`</span>);`
 };

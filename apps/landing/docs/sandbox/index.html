@@ -116,6 +116,7 @@
             <li>Offer creation and accepted-offer checkout flow</li>
             <li>Purchase-policy evaluation before checkout</li>
             <li>Stripe test-mode checkout sessions</li>
+            <li>Retry-safe checkout and checkout preview (on <code>master</code>; live on the hosted sandbox after a deploy)</li>
           </ul>
         </section>
         <section class="card">
@@ -164,6 +165,40 @@ curl -X POST https://api.commercebackend.com/v1/search \
   -H "content-type: application/json" \
   -H "x-request-id: sandbox-search-001" \
   -d '{"query":"devkit"}'</code></pre>
+      </section>
+
+      <section class="section">
+        <h2>Try retry-safe checkout and preview</h2>
+        <p>
+          These two features are merged on <code>master</code> and are not in the v0.2.2 tag. Run
+          them against a local sandbox, or against the hosted sandbox once it runs a build that
+          includes them. Both use the buyer agent key.
+        </p>
+        <h3>Retry with an idempotency key</h3>
+        <pre><code>for i in 1 2; do
+  curl -si -X POST "$API_BASE_URL/v1/checkout-intents" \
+    -H "Authorization: Bearer $BUYER_API_KEY" \
+    -H "Idempotency-Key: retry-test-1" \
+    -H "Content-Type: application/json" \
+    -d '{"listingId":"sandbox_listing_agentic_pdf_guide","quantity":1,"successUrl":"https://example.com/ok","cancelUrl":"https://example.com/no"}' \
+    | grep -iE '^HTTP|idempotent-replayed|"id"'
+done</code></pre>
+        <p>
+          Expect <code>201</code> first, then <code>200</code> with
+          <code>Idempotent-Replayed: true</code> and the same intent <code>id</code>. The same key with
+          a different body returns <code>422 IDEMPOTENCY_KEY_REUSED</code>. Without the header, the
+          second request creates a second intent.
+        </p>
+        <h3>Preview before you create</h3>
+        <pre><code>curl -s -X POST "$API_BASE_URL/v1/checkout-intents/preview" \
+  -H "Authorization: Bearer $BUYER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"listingId":"sandbox_listing_agentic_pdf_guide","quantity":1}'</code></pre>
+        <p>
+          Expect <code>preview.binding: false</code>, the policy decision and reasons, and the
+          spending-limit signal. Nothing is created and no Stripe API is called. The preview is a
+          snapshot: creation applies the state at that moment.
+        </p>
       </section>
 
       <section class="section">

@@ -21,10 +21,13 @@ This package implements the contract in [`docs/api/mcp-tool-spec.md`](../../docs
 | `commercebackend_accept_counter_offer`         | `POST /v1/offers/:id/accept-counter`     |
 | `commercebackend_cancel_offer`                 | `POST /v1/offers/:id/cancel`             |
 | `commercebackend_create_checkout_intent`       | `POST /v1/checkout-intents`              |
+| `commercebackend_preview_checkout_intent`      | `POST /v1/checkout-intents/preview` (read-only) |
 | `commercebackend_get_agent`                    | `GET /v1/agents/:id`                     |
 | `commercebackend_get_order`                    | `GET /v1/orders/:id`                     |
 | `commercebackend_get_checkout_event_ledger`    | `GET /v1/operator/checkout-intents/:id/events` (operator-gated) |
 | `commercebackend_update_fulfillment_status`    | `POST /v1/orders/:id/fulfillment`        |
+
+`commercebackend_create_checkout_intent` takes an optional `idempotencyKey`, sent as the `Idempotency-Key` header, so a retry returns the original intent instead of creating a second one. `commercebackend_preview_checkout_intent` creates nothing and calls no Stripe API; it returns the policy decision, reasons, amount, and spending-limit signal that creation would produce, as a non-binding snapshot.
 
 Read-only doc resources are also exposed (`commercebackend://docs/...`, `commercebackend://agent-skill-kit/...`); see the tool spec for the full list.
 
