@@ -37,7 +37,7 @@ describe('MCP protocol round-trip', () => {
     const client = await connectedClient();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toContain('commercebackend_search_listings');
-    expect(tools.length).toBe(15);
+    expect(tools.length).toBe(16);
   });
 
   it('runs the negotiation tool parity flow against a mocked API: counter, accept-counter', async () => {

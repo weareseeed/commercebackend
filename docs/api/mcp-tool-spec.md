@@ -285,7 +285,28 @@ Maps to:
 POST /v1/checkout-intents
 ```
 
-Input schema should mirror the API checkout-intent schema. The tool response must clearly state whether a hosted Stripe Checkout URL was created or whether the API returned a safe failure.
+Input schema mirrors the API checkout-intent schema, plus an optional `idempotencyKey`
+(1-255 characters: letters, digits, `_ . : -`). The tool sends it as the
+`Idempotency-Key` header, not in the body. A retry with the same key and arguments
+returns the original intent instead of creating a second one; the same key with
+different arguments is rejected. Use a new key for each distinct purchase. The tool
+response must clearly state whether a hosted Stripe Checkout URL was created or
+whether the API returned a safe failure.
+
+### `commercebackend_preview_checkout_intent`
+
+Ask what creating a checkout intent would decide right now, without creating one.
+
+Maps to:
+
+```text
+POST /v1/checkout-intents/preview
+```
+
+Input schema: `listingId`, `quantity`, optional `offerId`. Read-only (`mutating: false`):
+it creates no checkout intent, holds no inventory, changes no offer, and calls no
+Stripe API, so it also runs when `COMMERCEBACKEND_DRY_RUN` is on. The response
+mirrors the API and the tool summary states that the preview is **not binding**.
 
 ### `commercebackend_get_agent`
 

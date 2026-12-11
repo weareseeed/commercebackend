@@ -46,6 +46,7 @@ describe('tool catalog', () => {
         'commercebackend_get_checkout_event_ledger',
         'commercebackend_get_listing',
         'commercebackend_get_order',
+        'commercebackend_preview_checkout_intent',
         'commercebackend_reject_offer',
         'commercebackend_search_listings',
         'commercebackend_update_fulfillment_status',
@@ -493,6 +494,96 @@ describe('commercebackend_create_checkout_intent', () => {
 
     expect(client.post).not.toHaveBeenCalled();
     expect(result.content[0].text).toContain('"dryRun": true');
+  });
+
+  it('sends idempotencyKey as the Idempotency-Key header and keeps it out of the body', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ checkoutIntent: { status: 'open', checkoutUrl: null } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    await invokeTool(getTool('commercebackend_create_checkout_intent'), { ...validArgs, idempotencyKey: 'order-42:v1' }, ctx);
+
+    expect(client.post).toHaveBeenCalledWith('/v1/checkout-intents', validArgs, { 'Idempotency-Key': 'order-42:v1' });
+  });
+
+  it('sends no extra headers when no idempotencyKey is given', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ checkoutIntent: { status: 'open', checkoutUrl: null } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    await invokeTool(getTool('commercebackend_create_checkout_intent'), validArgs, ctx);
+
+    expect(client.post).toHaveBeenCalledWith('/v1/checkout-intents', validArgs, undefined);
+  });
+
+  it('rejects an invalid idempotencyKey before calling the API', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    const result = await invokeTool(
+      getTool('commercebackend_create_checkout_intent'),
+      { ...validArgs, idempotencyKey: 'has space' },
+      ctx
+    );
+
+    expect(result.isError).toBe(true);
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('shows the idempotencyKey in the dry-run intended request', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig({ dryRun: true }) };
+
+    const result = await invokeTool(
+      getTool('commercebackend_create_checkout_intent'),
+      { ...validArgs, idempotencyKey: 'k1' },
+      ctx
+    );
+
+    expect(client.post).not.toHaveBeenCalled();
+    expect(result.content[0].text).toContain('"idempotencyKey": "k1"');
+  });
+});
+
+describe('commercebackend_preview_checkout_intent', () => {
+  const args = { listingId: 'lst_1', quantity: 2 };
+
+  it('is read-only and maps to POST /v1/checkout-intents/preview', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      preview: { policyDecision: 'human_approval_required', requiresHumanApproval: true, binding: false },
+    });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    expect(getTool('commercebackend_preview_checkout_intent').mutating).toBe(false);
+    const result = await invokeTool(getTool('commercebackend_preview_checkout_intent'), args, ctx);
+
+    expect(client.post).toHaveBeenCalledWith('/v1/checkout-intents/preview', args);
+    expect(result.content[0].text).toContain('not binding');
+    expect(result.content[0].text).toContain('human approval would be required');
+    expect(result.content[0].text).toContain('Nothing was created');
+  });
+
+  it('still runs in dry-run mode because it changes nothing', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      preview: { policyDecision: 'policy_approved', requiresHumanApproval: false, binding: false },
+    });
+    const ctx: ToolContext = { client, config: makeConfig({ dryRun: true }) };
+
+    await invokeTool(getTool('commercebackend_preview_checkout_intent'), args, ctx);
+
+    expect(client.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not accept redirect URLs or require them', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ preview: { policyDecision: 'policy_approved' } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    const result = await invokeTool(getTool('commercebackend_preview_checkout_intent'), args, ctx);
+
+    expect(result.isError).toBeUndefined();
   });
 });
 

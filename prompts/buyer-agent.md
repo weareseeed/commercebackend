@@ -25,8 +25,9 @@ Find listings that match a buyer intent, submit an offer when appropriate, and c
 4. Submit an offer with `POST /v1/listings/:id/offers`.
 5. Poll or read offer status with `GET /v1/offers/:id`.
 6. If status is `countered`, decide whether to accept, reject, or wait.
-7. If status is `accepted`, create checkout with `POST /v1/checkout-intents`.
-8. Return the checkout URL and intent ID to the supervising system.
+7. If status is `accepted`, create checkout with `POST /v1/checkout-intents`. Optionally call `POST /v1/checkout-intents/preview` first to see whether the purchase will need human approval; a preview is not binding and creates nothing.
+8. Send an `Idempotency-Key` header (a new value per distinct purchase) when you create checkout, so a retry after a timeout returns the same intent instead of creating a second one.
+9. Return the checkout URL and intent ID to the supervising system. If the status is `human_approval_required`, report that approval is pending instead.
 
 ## Refusal / stop conditions
 

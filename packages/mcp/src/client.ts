@@ -55,11 +55,15 @@ export class CommerceBackendClient {
     method: 'GET' | 'POST' | 'PATCH',
     path: string,
     body?: unknown,
-    authHeaders?: Record<string, string>
+    authHeaders?: Record<string, string>,
+    extraHeaders?: Record<string, string>
   ): Promise<T> {
     const url = this.buildUrl(path);
     const headers: Record<string, string> = {
       ...(authHeaders ?? { authorization: `Bearer ${this.config.apiKey}` }),
+      // Request-scoped headers such as `Idempotency-Key`. Applied after auth so
+      // they can add to it but the bearer/operator key is never dropped.
+      ...(extraHeaders ?? {}),
     };
     // Only set a JSON content-type when a body is actually sent: Fastify's default
     // JSON body parser rejects an empty body with `content-type: application/json`
@@ -89,8 +93,12 @@ export class CommerceBackendClient {
     return this.request<T>('GET', path);
   }
 
-  post<T>(path: string, body?: unknown): Promise<T> {
-    return this.request<T>('POST', path, body);
+  /**
+   * `extraHeaders` carries request-scoped headers such as `Idempotency-Key`.
+   * They are sent in addition to the agent bearer key and never replace it.
+   */
+  post<T>(path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+    return this.request<T>('POST', path, body, undefined, extraHeaders);
   }
 
   patch<T>(path: string, body?: unknown): Promise<T> {

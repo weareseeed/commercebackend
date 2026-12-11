@@ -13,6 +13,18 @@ Shipped on `master` since v0.2.2 (not yet tagged). PR numbers refer to
 `weareseeed/commercebackend`.
 
 ### Added
+- Optional `Idempotency-Key` header on `POST /v1/checkout-intents`. A retry with the
+  same key and body returns the original intent (HTTP 200,
+  `Idempotent-Replayed: true`) instead of creating a second one, so a retry is not
+  counted twice toward the spending limit. The same key with a different body
+  returns 422 `IDEMPOTENCY_KEY_REUSED`. Adds a nullable `CheckoutIntent.idempotencyKey`
+  column with a unique index per buyer agent (additive migration). Without the
+  header, behavior is unchanged.
+- `POST /v1/checkout-intents/preview`: a read-only, non-binding preview of the policy
+  decision, reasons, amount, and spending-limit signal that creation would produce.
+  It creates nothing, takes no locks, and calls no Stripe API. SDK
+  `previewCheckoutIntent` and MCP tool `commercebackend_preview_checkout_intent`
+  (read-only); the MCP create tool and SDK `createCheckoutIntent` accept an idempotency key.
 - Opt-in spending-limit enforcement: a purchase policy with `enforceSpendingLimit: true`
   sends an over-limit checkout to `human_approval_required` (reason
   `SPENDING_LIMIT_EXCEEDED`). It defaults to off, never auto-rejects, and

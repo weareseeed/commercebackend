@@ -28,7 +28,21 @@ const results = await client.search('vintage camera');
 
 `createAgent`, `me`, `createListing`, `getListing`, `updateListing`,
 `pauseListing`, `activateListing`, `search`, `createCheckoutIntent`,
-`getOrders`, `getOrderDetails`, and `updateFulfillment`.
+`previewCheckoutIntent`, `getOrders`, `getOrderDetails`, and `updateFulfillment`.
+
+Make a checkout retry-safe with an idempotency key, and ask what a checkout would
+decide before you create it:
+
+```ts
+// Read-only and not binding: creates nothing.
+const { preview } = await client.previewCheckoutIntent({ listingId, quantity: 1 });
+
+// A retry with the same key returns the original intent instead of a second one.
+await client.createCheckoutIntent(
+  { listingId, quantity: 1, successUrl, cancelUrl },
+  { idempotencyKey: 'order-42-attempt-1' }
+);
+```
 
 ## Not covered yet
 

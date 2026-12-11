@@ -345,6 +345,7 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
 
 ### 10. Create Checkout Intent
 - **POST** `/v1/checkout-intents` *(Requires buyer/both type)*
+- **Optional header:** `Idempotency-Key: <key>` makes a retry safe (see "Idempotent retries" below).
 - **Body:**
   ```json
   {
@@ -390,12 +391,60 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
 - Reject with **POST** `/v1/checkout-intents/:id/reject` using `X-Operator-Key` and optional body `{ "reason": "Human declined purchase." }`; no Stripe session is created.
 - **`policyDecisionReasons`:** array of codes explaining why a checkout required human approval: `NO_POLICY`, `LISTING_TYPE_NOT_ALLOWED`, `SELLER_NOT_ALLOWED`, `OFFER_REQUIRES_APPROVAL`, `AMOUNT_ABOVE_AUTO_APPROVE`, `AMOUNT_ABOVE_APPROVAL_THRESHOLD`, `SPENDING_LIMIT_EXCEEDED` (only when the policy sets `enforceSpendingLimit: true`). Empty when the policy auto-approved. Informational only; it does not change the decision. Intents created before this field existed return an empty array.
 - **`spendingLimitSignal` (weekly backlog item 14):** a signal computed from the matched purchase policy's optional `spendingLimitAmount`/`spendingLimitPeriodDays` budget. `configured: false` (with all other fields `null`/`0`/`false`) means no matched policy or no spending limit is set. `wouldExceedLimit` reports whether this checkout's amount, added to the buyer's spend under that policy over the trailing `periodDays` window (checkout intents in `open`, `human_approval_required`, `human_approved`, or `paid` status), would exceed `limitAmount`. On its own it never changes `status` or `policyDecision`. It changes the decision only when the matched policy has `enforceSpendingLimit: true` (see Create Purchase Policy).
+- **Idempotent retries:** send `Idempotency-Key` (1-255 characters from `A-Z a-z 0-9 _ . : -`) so a retry after a timeout does not create a second intent. The key is scoped to your buyer agent. Use a new key for each distinct purchase.
+  - Same key and same body: the original intent is returned with **200** and `Idempotent-Replayed: true`, in its **current** state (it may have moved to `human_approved` or `paid`). Nothing is created or counted again, Stripe is not called again, and policy is not re-evaluated.
+  - Same key, different `listingId`, `quantity`, `successUrl`, `cancelUrl`, or `offerId`: **422** `IDEMPOTENCY_KEY_REUSED`.
+  - Invalid or repeated key header: **400** `INVALID_IDEMPOTENCY_KEY`.
+  - A request that fails validation (paused listing, out of stock, bad offer) stores no key, so a retry is evaluated again.
+  - If the first request created an intent but Stripe session creation failed, the intent is `failed`, and a retry with the same key returns that failed intent. Use a new key to try again.
+  - Without the header, behavior is unchanged: a retry creates another intent, and the offer case is rejected with `OFFER_ALREADY_CHECKED_OUT`.
 - **Example Curl**:
   ```bash
   curl -X POST http://localhost:4000/v1/checkout-intents \
     -H "Authorization: Bearer cb_test_your_key_here" \
+    -H "Idempotency-Key: order-42-attempt-1" \
     -H "Content-Type: application/json" \
     -d '{"listingId": "lst_xyz789", "quantity": 2, "successUrl": "http://localhost:3000/success?checkoutIntentId={CHECKOUT_INTENT_ID}", "cancelUrl": "http://localhost:3000/cancel?checkoutIntentId={CHECKOUT_INTENT_ID}"}'
+  ```
+
+### 10a. Preview a Checkout Intent (read-only)
+- **POST** `/v1/checkout-intents/preview` *(Requires buyer/both type; 60 requests per minute per client IP)*
+- Returns what **creating** a checkout intent for the same input would decide right now. It creates no checkout intent, holds no inventory, changes no offer (an expired offer returns `OFFER_EXPIRED` and is not modified), takes no locks, and calls no Stripe API.
+- **Body:** `listingId`, `quantity`, and optional `offerId`. Redirect URLs are not needed.
+- **Response (200 OK):**
+  ```json
+  {
+    "preview": {
+      "listingId": "lst_xyz789",
+      "quantity": 2,
+      "amountSubtotal": 17000,
+      "amountTotal": 17000,
+      "currency": "USD",
+      "purchasePolicyId": "pol_123",
+      "policyDecision": "human_approval_required",
+      "policyDecisionReasons": ["SPENDING_LIMIT_EXCEEDED"],
+      "requiresHumanApproval": true,
+      "spendingLimitSignal": {
+        "configured": true,
+        "limitAmount": 20000,
+        "periodDays": 30,
+        "periodSpendBeforeThisCheckout": 8000,
+        "projectedPeriodSpend": 25000,
+        "wouldExceedLimit": true
+      },
+      "binding": false,
+      "evaluatedAt": "2026-12-11T12:00:00.000Z"
+    }
+  }
+  ```
+- **Not a promise.** `binding` is always `false`. Policy, spend, and stock can change before you create the intent, and creation applies the state at that moment. A preview gives no token and reserves nothing.
+- It uses the same validation and decision logic as creation, so the errors match (`LISTING_NOT_ACTIVE`, `LISTING_OUT_OF_STOCK`, `INSUFFICIENT_INVENTORY`, `SELF_PURCHASE_NOT_ALLOWED`, `OFFER_*`).
+- **Example Curl**:
+  ```bash
+  curl -X POST http://localhost:4000/v1/checkout-intents/preview \
+    -H "Authorization: Bearer cb_test_your_key_here" \
+    -H "Content-Type: application/json" \
+    -d '{"listingId": "lst_xyz789", "quantity": 2}'
   ```
 
 ### 11. Get Orders (Paginated)
