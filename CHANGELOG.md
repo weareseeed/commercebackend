@@ -35,6 +35,10 @@ Shipped on `master` since v0.2.2 (not yet tagged). PR numbers refer to
   WooCommerce (#160, #165, #173, #184).
 - Agent-to-agent negotiation example (#193) and an incident runbook (#168).
 - Connector sync log view on the read-only operator dashboard (#212).
+- MCP negotiation tool parity: `commercebackend_reject_offer`,
+  `commercebackend_counter_offer`, `commercebackend_accept_counter_offer`, and
+  `commercebackend_cancel_offer`, matching the existing `/v1/offers/:id/*`
+  negotiation endpoints (#221).
 
 ### Changed
 - Listing search runs in PostgreSQL instead of an in-memory scan (#148).

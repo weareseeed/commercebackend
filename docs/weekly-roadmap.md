@@ -192,7 +192,7 @@ Every weekly item should ladder up to one of these long-horizon epics:
   `docs/api/mcp-tool-spec.md` conventions. _DoD:_ an MCP client can fetch the
   ordered transition history for a seeded checkout intent id; tests cover
   the tool. — [#216](https://github.com/weareseeed/commercebackend/pull/216)
-- [ ] **23. MCP negotiation tool parity (counter, reject, cancel, accept-counter).**
+- [x] **23. MCP negotiation tool parity (counter, reject, cancel, accept-counter).**
   Groundwork for the Protocol leadership epic: `packages/mcp` exposes
   `create_offer` and `accept_offer` but not the rest of the negotiation
   surface (`/v1/offers/:id/counter`, `/reject`, `/cancel`,
@@ -200,7 +200,7 @@ Every weekly item should ladder up to one of these long-horizon epics:
   `examples/agent-negotiation-flow` demonstrates over raw HTTP. Add the
   missing MCP tools mapping to those existing endpoints. _DoD:_ an MCP
   client can run offer → counter → accept-counter → checkout entirely
-  through MCP tools; tests cover each new tool.
+  through MCP tools; tests cover each new tool. — [#221](https://github.com/weareseeed/commercebackend/pull/221)
 - [ ] **24. Multi-currency search availability signal (read-only).** Groundwork
   for the Marketplace maturity epic: `POST /v1/search` with a
   `filters.currency` that doesn't match any active listing silently returns

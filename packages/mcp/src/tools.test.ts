@@ -35,7 +35,10 @@ describe('tool catalog', () => {
   it('matches the tool set documented in docs/api/mcp-tool-spec.md', () => {
     expect(toolDefinitions.map((tool) => tool.name).sort()).toEqual(
       [
+        'commercebackend_accept_counter_offer',
         'commercebackend_accept_offer',
+        'commercebackend_cancel_offer',
+        'commercebackend_counter_offer',
         'commercebackend_create_checkout_intent',
         'commercebackend_create_listing',
         'commercebackend_create_offer',
@@ -43,6 +46,7 @@ describe('tool catalog', () => {
         'commercebackend_get_checkout_event_ledger',
         'commercebackend_get_listing',
         'commercebackend_get_order',
+        'commercebackend_reject_offer',
         'commercebackend_search_listings',
         'commercebackend_update_fulfillment_status',
         'commercebackend_update_listing',
@@ -297,6 +301,132 @@ describe('commercebackend_create_offer', () => {
       quantity: 1,
       expiresAt: '2030-01-01T00:00:00.000Z',
     });
+  });
+});
+
+describe('commercebackend_reject_offer', () => {
+  it('maps to POST /v1/offers/:id/reject', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ offer: { id: 'off_1', status: 'rejected' } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    await invokeTool(getTool('commercebackend_reject_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(client.post).toHaveBeenCalledWith('/v1/offers/off_1/reject');
+  });
+
+  it('rejects missing offer_id without calling the API', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    const result = await invokeTool(getTool('commercebackend_reject_offer'), {}, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('does not call the API in dry-run mode', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig({ dryRun: true }) };
+
+    const result = await invokeTool(getTool('commercebackend_reject_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(client.post).not.toHaveBeenCalled();
+    expect(result.content[0].text).toContain('"dryRun": true');
+  });
+});
+
+describe('commercebackend_counter_offer', () => {
+  it('maps to POST /v1/offers/:id/counter with the counter body', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ offer: { id: 'off_1', status: 'countered' } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    await invokeTool(
+      getTool('commercebackend_counter_offer'),
+      {
+        offer_id: 'off_1',
+        counter: { counterPriceAmount: 8000, counterQuantity: 2, counterExpiresAt: '2030-01-01T00:00:00.000Z' },
+      },
+      ctx
+    );
+
+    expect(client.post).toHaveBeenCalledWith('/v1/offers/off_1/counter', {
+      counterPriceAmount: 8000,
+      counterQuantity: 2,
+      counterExpiresAt: '2030-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('rejects a missing counter body without calling the API', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    const result = await invokeTool(getTool('commercebackend_counter_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('does not call the API in dry-run mode', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig({ dryRun: true }) };
+
+    const result = await invokeTool(
+      getTool('commercebackend_counter_offer'),
+      {
+        offer_id: 'off_1',
+        counter: { counterPriceAmount: 8000, counterQuantity: 2, counterExpiresAt: '2030-01-01T00:00:00.000Z' },
+      },
+      ctx
+    );
+
+    expect(client.post).not.toHaveBeenCalled();
+    expect(result.content[0].text).toContain('"dryRun": true');
+  });
+});
+
+describe('commercebackend_accept_counter_offer', () => {
+  it('maps to POST /v1/offers/:id/accept-counter', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ offer: { id: 'off_1', status: 'accepted' } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    await invokeTool(getTool('commercebackend_accept_counter_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(client.post).toHaveBeenCalledWith('/v1/offers/off_1/accept-counter');
+  });
+
+  it('does not call the API in dry-run mode', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig({ dryRun: true }) };
+
+    const result = await invokeTool(getTool('commercebackend_accept_counter_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(client.post).not.toHaveBeenCalled();
+    expect(result.content[0].text).toContain('"dryRun": true');
+  });
+});
+
+describe('commercebackend_cancel_offer', () => {
+  it('maps to POST /v1/offers/:id/cancel', async () => {
+    const client = makeClient();
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({ offer: { id: 'off_1', status: 'cancelled' } });
+    const ctx: ToolContext = { client, config: makeConfig() };
+
+    await invokeTool(getTool('commercebackend_cancel_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(client.post).toHaveBeenCalledWith('/v1/offers/off_1/cancel');
+  });
+
+  it('does not call the API in dry-run mode', async () => {
+    const client = makeClient();
+    const ctx: ToolContext = { client, config: makeConfig({ dryRun: true }) };
+
+    const result = await invokeTool(getTool('commercebackend_cancel_offer'), { offer_id: 'off_1' }, ctx);
+
+    expect(client.post).not.toHaveBeenCalled();
+    expect(result.content[0].text).toContain('"dryRun": true');
   });
 });
 
