@@ -59,13 +59,23 @@ export class CommerceBackendClient {
     extraHeaders?: Record<string, string>
   ): Promise<T> {
     const url = this.buildUrl(path);
+    const headers: Record<string, string> = {
+      ...(authHeaders ?? { authorization: `Bearer ${this.config.apiKey}` }),
+      // Request-scoped headers such as `Idempotency-Key`. Applied after auth so
+      // they can add to it but the bearer/operator key is never dropped.
+      ...(extraHeaders ?? {}),
+    };
+    // Only set a JSON content-type when a body is actually sent: Fastify's default
+    // JSON body parser rejects an empty body with `content-type: application/json`
+    // (FST_ERR_CTP_EMPTY_JSON_BODY), which would otherwise 400 every bodiless
+    // mutating call (accept/reject/cancel/accept-counter offer, etc.) before it
+    // reaches the route handler.
+    if (body !== undefined) {
+      headers['content-type'] = 'application/json';
+    }
     const response = await fetch(url, {
       method,
-      headers: {
-        'content-type': 'application/json',
-        ...(authHeaders ?? { authorization: `Bearer ${this.config.apiKey}` }),
-        ...(extraHeaders ?? {}),
-      },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 

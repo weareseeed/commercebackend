@@ -37,7 +37,44 @@ describe('MCP protocol round-trip', () => {
     const client = await connectedClient();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toContain('commercebackend_search_listings');
-    expect(tools.length).toBe(12);
+    expect(tools.length).toBe(16);
+  });
+
+  it('runs the negotiation tool parity flow against a mocked API: counter, accept-counter', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ offer: { id: 'off_1', status: 'countered' } }), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ offer: { id: 'off_1', status: 'accepted' } }), { status: 200 })
+      );
+
+    const client = await connectedClient();
+
+    const counterResult = await client.callTool({
+      name: 'commercebackend_counter_offer',
+      arguments: {
+        offer_id: 'off_1',
+        counter: { counterPriceAmount: 8000, counterQuantity: 2, counterExpiresAt: '2030-01-01T00:00:00.000Z' },
+      },
+    });
+    expect(counterResult.isError).toBeFalsy();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'https://api.example.test/v1/offers/off_1/counter',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    const acceptCounterResult = await client.callTool({
+      name: 'commercebackend_accept_counter_offer',
+      arguments: { offer_id: 'off_1' },
+    });
+    expect(acceptCounterResult.isError).toBeFalsy();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://api.example.test/v1/offers/off_1/accept-counter',
+      expect.objectContaining({ method: 'POST' })
+    );
   });
 
   it('runs commercebackend_get_checkout_event_ledger against a mocked API with an operator key configured', async () => {

@@ -50,6 +50,21 @@ describe('CommerceBackendClient', () => {
     expect(JSON.parse(init.body)).toEqual({ title: 'Widget' });
   });
 
+  it('does not send a content-type header on a bodiless POST', async () => {
+    // Regression test: Fastify's default JSON body parser rejects an empty body
+    // sent with `content-type: application/json` (FST_ERR_CTP_EMPTY_JSON_BODY),
+    // which would 400 every bodiless mutating call (accept/reject/cancel/
+    // accept-counter offer) before it reached the route handler.
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const client = new CommerceBackendClient(config);
+    await client.post('/v1/offers/off_1/accept');
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.body).toBeUndefined();
+    expect(init.headers['content-type']).toBeUndefined();
+  });
+
   it('throws CommerceBackendApiError with the API error message on failure', async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Listing not found' } }), {
@@ -101,7 +116,7 @@ describe('CommerceBackendClient', () => {
 
       expect(result).toEqual({ checkoutIntentId: 'chk_1', status: 'paid', events: [] });
       const [, init] = fetchMock.mock.calls[0];
-      expect(init.headers).toEqual({ 'content-type': 'application/json', 'x-operator-key': 'op_secret' });
+      expect(init.headers).toEqual({ 'x-operator-key': 'op_secret' });
       expect(init.headers.authorization).toBeUndefined();
     });
 
