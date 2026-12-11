@@ -6,6 +6,7 @@ The following versions of CommerceBackend are currently supported with security 
 
 | Version | Supported |
 | ------- | --------- |
+| v0.3.x  | Yes       |
 | v0.2.x  | Yes       |
 | v0.1.x  | Yes       |
 
