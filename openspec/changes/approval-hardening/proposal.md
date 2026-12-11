@@ -1,13 +1,13 @@
 # Change: Approval hardening `[HUMAN-LED]`
 
 ## Why
-Policy approval gates every checkout, but the spending limit is advisory,
-pending approvals never expire, and the ledger is derived. See
-`docs/product/policy-approval-design.md`.
+Policy approval gates every checkout, but pending approvals never expire and
+the ledger is derived. See `docs/product/policy-approval-design.md`.
 
 ## What Changes
-- Enforce the spending limit behind a per-policy flag, only ever moving
-  decisions toward human review.
+- ~~Enforce the spending limit behind a per-policy flag, only ever moving
+  decisions toward human review.~~ Shipped in #215 and folded into
+  `specs/checkout-and-approval/spec.md`; it is no longer part of this change.
 - Add approval expiry with terminal `approval_expired`.
 - Add an append-only `CheckoutEvent` table written in the same transaction as
   each state change.
