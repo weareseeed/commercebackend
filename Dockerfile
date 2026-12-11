@@ -46,6 +46,10 @@ RUN pnpm --filter @commercebackend/schemas exec tsc
 RUN pnpm --filter @commercebackend/payments-stripe exec tsc
 RUN pnpm --filter @commercebackend/protocol-acp exec tsc
 RUN pnpm --filter @commercebackend/protocol-ucp exec tsc
+RUN pnpm --filter @commercebackend/connector-square exec tsc
+RUN pnpm --filter @commercebackend/connector-shopify exec tsc
+RUN pnpm --filter @commercebackend/connector-bigcommerce exec tsc
+RUN pnpm --filter @commercebackend/connector-woocommerce exec tsc
 RUN pnpm --filter @commercebackend/api exec tsc
 
 # Prune to production dependencies *in the builder* so the runner's COPY only
