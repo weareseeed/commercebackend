@@ -49,6 +49,8 @@ CommerceBackend is for:
 12. Or use the ACP adapter (`/v1/protocols/acp/*`) for a scoped subset of the Agentic Commerce Protocol — product feed and single-listing checkout sessions over the existing Stripe-hosted checkout redirect; see `docs/api/protocol-acp.md` for the supported subset and unsupported fields.
 13. Or use the UCP adapter (`/v1/protocols/ucp/*`) — CommerceBackend's own vendor-neutral, schema.org-inspired mapping layer, not a claim of conformance to any named external "UCP" standard — to list products and create/read single-listing orders mapped onto existing checkout intents. See `docs/api/protocol-ucp.md`.
 14. See each search result's seller reputation score (`sellerReputationScore`, 0-1 or `null` with no history yet) and optionally pass `rankByReputation: true` on `POST /v1/search` to re-sort results toward higher-reputation sellers; the default ordering is unchanged unless this is set.
+15. Retry checkout creation safely by sending an `Idempotency-Key` header on `POST /v1/checkout-intents` (1-255 characters: letters, digits, `_ . : -`; scoped to the buyer agent). A retry with the same key and body returns the original intent (HTTP 200, `Idempotent-Replayed: true`) in its current state instead of creating a second one. The same key with a different body returns 422 `IDEMPOTENCY_KEY_REUSED`; an invalid key returns 400 `INVALID_IDEMPOTENCY_KEY`. Without the header, behavior is unchanged.
+16. Preview a checkout before creating it with `POST /v1/checkout-intents/preview` (body: `listingId`, `quantity`, optional `offerId`) — returns the policy decision, `policyDecisionReasons`, amount, and `spendingLimitSignal` that creation would produce right now. Read-only: it creates no checkout intent, holds no inventory, changes no offer, and calls no Stripe API. The result is never binding (`binding: false`); creation applies the state at that moment.
 
 ## Core API map
 
@@ -73,7 +75,8 @@ CommerceBackend is for:
 | `POST`  | `/v1/offers/:id/counter`        | Bearer | Seller counters a pending offer.                                         |
 | `POST`  | `/v1/offers/:id/accept-counter` | Bearer | Buyer accepts seller counter terms.                                      |
 | `POST`  | `/v1/offers/:id/cancel`         | Bearer | Buyer cancels a pending/countered offer.                                 |
-| `POST`  | `/v1/checkout-intents`          | Bearer | Buyer creates a Stripe Checkout session for a listing or accepted offer. |
+| `POST`  | `/v1/checkout-intents`          | Bearer | Buyer creates a Stripe Checkout session for a listing or accepted offer. Optional `Idempotency-Key` header. |
+| `POST`  | `/v1/checkout-intents/preview`  | Bearer | Buyer previews the policy decision for a checkout. Read-only, not binding. |
 | `POST`  | `/v1/webhooks/stripe`           | Public | Stripe webhook completes checkout reconciliation.                        |
 | `GET`   | `/v1/orders`                    | Bearer | List buyer or seller orders.                                             |
 | `GET`   | `/v1/orders/:id`                | Bearer | Read an order.                                                           |

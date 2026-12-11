@@ -140,7 +140,12 @@ model CheckoutIntent {
   order Order?
   offerId                 String?
   offer                   Offer?   @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  // Optional client-supplied `Idempotency-Key`. Unique per buyer agent so a
+  // retried create request returns this intent instead of creating another.
+  // Null for intents created without a key (PostgreSQL allows many NULLs).
+  idempotencyKey          String?
 
+  @@unique([buyerAgentId, idempotencyKey])
   @@index([stripeCheckoutSessionId])
   @@index([buyerAgentId])
   @@index([sellerAgentId])

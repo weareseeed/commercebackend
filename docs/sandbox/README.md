@@ -221,6 +221,42 @@ Prior spending counts intents in `open`, `human_approval_required`, `human_appro
 
 Enforcement does not call any external service and does not change the Stripe flow.
 
+## Testing retry-safe checkout and preview
+
+Both recipes use the buyer agent key and need no Stripe call when the policy sends the
+checkout to human approval.
+
+**Retry with an idempotency key.** Send the same request twice with the same key:
+
+```bash
+for i in 1 2; do
+  curl -si -X POST "$API_BASE_URL/v1/checkout-intents" \
+    -H "Authorization: Bearer $BUYER_API_KEY" \
+    -H "Idempotency-Key: retry-test-1" \
+    -H "Content-Type: application/json" \
+    -d '{"listingId":"sandbox_listing_agentic_pdf_guide","quantity":1,"successUrl":"https://example.com/ok","cancelUrl":"https://example.com/no"}' \
+    | grep -iE '^HTTP|idempotent-replayed|"id"'
+done
+```
+
+Expect `201` first, then `200` with `Idempotent-Replayed: true` and the same intent `id`.
+Send the same key with `"quantity":2` and expect `422 IDEMPOTENCY_KEY_REUSED`. Without the
+header, the second request creates a second intent.
+
+**Preview before you create.** Preview a checkout and confirm nothing is created:
+
+```bash
+curl -s -X POST "$API_BASE_URL/v1/checkout-intents/preview" \
+  -H "Authorization: Bearer $BUYER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"listingId":"sandbox_listing_agentic_pdf_guide","quantity":1}'
+```
+
+Expect `preview.binding: false`, the policy decision and reasons, and
+`spendingLimitSignal`. With an enforcing policy near its limit (see "Testing
+spending-limit enforcement"), expect `SPENDING_LIMIT_EXCEEDED` in the preview before you
+create anything. The preview is a snapshot: creation applies the state at that moment.
+
 ## Smoke test expectations
 
 `pnpm sandbox:smoke` validates:

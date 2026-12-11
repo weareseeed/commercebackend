@@ -4,21 +4,24 @@
 - Header `Idempotency-Key`, optional, 1-255 characters of `[A-Za-z0-9_.:-]`.
   Invalid values return 400 `INVALID_IDEMPOTENCY_KEY`.
 - Scope is `(buyerAgentId, key)`. Two buyers can use the same key.
-- Storage is two nullable columns on `CheckoutIntent`:
-  `idempotencyKey` and `idempotencyFingerprint`, with
+- Storage is one nullable column on `CheckoutIntent`, `idempotencyKey`, with
   `@@unique([buyerAgentId, idempotencyKey])`. PostgreSQL allows many NULLs, so
   intents created without a key are unaffected.
-- Fingerprint is SHA-256 of canonical JSON of
-  `{listingId, quantity, successUrl, cancelUrl, offerId ?? null}`.
+- No fingerprint column. The intent row already stores every field of the request
+  (`listingId`, `quantity`, `successUrl`, `cancelUrl`, `offerId`), so a replay
+  compares the stored row with the new body directly. (The first draft of this
+  design proposed a fingerprint column; it was dropped as redundant.)
 - Flow in `createCheckoutIntent`:
   1. If a key is present, look up `(buyerAgentId, key)` before any write.
   2. Found, fingerprint equal: replay (below). Found, fingerprint differs: 422
      `IDEMPOTENCY_KEY_REUSED`.
   3. Not found: continue. The key and fingerprint are written in the same
      `tx.checkoutIntent.create` as the intent.
-  4. If two requests race, the unique index rejects the second (Prisma `P2002`).
-     The transaction rolls back, including the offer's move to
-     `checkout_pending`. The service re-reads the row and replays.
+  4. If two requests race, the unique index rejects the second (Prisma `P2002`),
+     or the second sees the offer already in `checkout_pending`. Either way the
+     transaction rolls back, including the offer's move to `checkout_pending`. When
+     a key was sent, the service re-reads the key after any failure of the
+     transaction and replays if an intent now exists.
 - Replay returns the stored intent in its **current** state, with HTTP 200 and
   `Idempotent-Replayed: true`. It does not re-evaluate policy, does not
   re-count spend, and does not call Stripe.
@@ -46,8 +49,11 @@
   spendingLimitSignal, binding: false, evaluatedAt}}`.
 - Same validation and error codes as creation (listing status, stock,
   self-purchase, offer ownership, listing match, quantity match, offer status).
-  **No writes on any path.** An expired offer returns `OFFER_EXPIRED`
-  without marking it `expired`, which creation does today.
+  **No writes on any path.** An expired offer returns `OFFER_EXPIRED` and the
+  offer is left as it is. Creation also leaves it as it is: it tries to record
+  the expiry before throwing, but the throw rolls the transaction back, so the
+  write never persists (verified on PostgreSQL 16; see `tasks.md`, task 1). That
+  is existing behavior, outside this change.
 - No `FOR UPDATE` lock. Preview reads a snapshot; creation can still decide
   differently if policy, spend, or stock changed in between.
 - Shared logic: extract a pure `resolveCheckoutDecision` that both preview and
@@ -55,7 +61,8 @@
   the policy-row lock (creation only). A parity test asserts preview and
   creation agree on the same state.
 - Preview writes no `CheckoutEvent`/ledger entry and returns no token.
-- Route rate limit: 60 per minute per agent (open question).
+- Route rate limit: 60 per minute per client IP, the same key the global limiter
+  uses (`keyGenerator: request.ip`).
 
 ### Alternatives rejected
 - **Preview token that pins the decision.** That is a reservation. It needs
@@ -63,13 +70,17 @@
 - **`dryRun` flag on the create route.** Easy to send by mistake, and a
   separate route makes "no side effects" reviewable and testable.
 
-## Open questions
-- Replay status: 200 (proposed) or 201.
-- Mismatch status: 422 (proposed) or 409.
-- Key lifetime: row lifetime (proposed) or a 24-hour window.
-- Should a replay of an `open` intent with no Stripe session resume session
-  creation (the Stripe key is already idempotent)? Proposed: no, return as-is.
-- Preview rate limit: 60 per minute per agent, or lower.
-- Should the preview response name the thresholds (`maxAutoApproveAmount`
-  and similar) so agents can plan, or only the decision and reasons? Proposed:
-  decision, reasons, and spend signal only.
+## Resolved questions
+Approved by Seeed with the proposed defaults:
+- Replay status: 200 (not 201).
+- Mismatch status: 422 (not 409).
+- Key lifetime: the row's lifetime; no expiry job.
+- A replay does not resume Stripe session creation; it returns the intent as stored.
+- Preview rate limit: 60 per minute per client IP.
+- Preview returns the decision, reasons, and spend signal, not the policy thresholds.
+
+## Known limits
+- A replay of a `failed` intent returns that failed intent. The agent needs a new
+  key to try again.
+- An intent that stays `open` with no Stripe session (a crash between commit and
+  the Stripe call) is returned as stored on replay.

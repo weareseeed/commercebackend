@@ -37,7 +37,7 @@ describe('MCP protocol round-trip', () => {
     const client = await connectedClient();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toContain('commercebackend_search_listings');
-    expect(tools.length).toBe(11);
+    expect(tools.length).toBe(12);
   });
 
   it('runs commercebackend_get_checkout_event_ledger against a mocked API with an operator key configured', async () => {

@@ -36,8 +36,8 @@ Two gaps affect agents that call the checkout API.
 - Affected specs: `checkout-and-approval`, `protocols-and-mcp`.
 - Code: `checkout.service.ts` (CODEOWNERS review), `checkout-intents.ts` route,
   `packages/schemas`, `packages/sdk-js`, `packages/mcp`.
-- Prisma: two nullable columns and one unique index on `CheckoutIntent`
-  (additive migration, no backfill). Part A only.
+- Prisma: one nullable column (`idempotencyKey`) and one unique index on
+  `CheckoutIntent` (additive migration, no backfill). Part A only.
 - Money path: preview extracts the decision logic that `createCheckoutIntent`
   also uses. The extraction must not change creation behavior.
 - Not changed: Stripe flow, approval flow, policy rules, operator routes,

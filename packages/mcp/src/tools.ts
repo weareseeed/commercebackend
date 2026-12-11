@@ -1,10 +1,12 @@
 import { z, ZodTypeAny } from 'zod';
 import {
-  CreateListingSchema,
-  UpdateListingSchema,
-  CreateOfferSchema,
   CreateCheckoutIntentSchema,
+  CreateListingSchema,
+  CreateOfferSchema,
+  IdempotencyKeySchema,
+  PreviewCheckoutIntentSchema,
   UpdateFulfillmentSchema,
+  UpdateListingSchema,
 } from '@commercebackend/schemas';
 import type { CommerceBackendClient } from './client.js';
 import { CommerceBackendApiError } from './client.js';
@@ -72,6 +74,11 @@ const CreateOfferInput = z.object({
 
 const AcceptOfferInput = z.object({
   offer_id: z.string().min(1, 'offer_id is required'),
+});
+
+// The idempotency key travels as the `Idempotency-Key` header, not in the body.
+const CreateCheckoutIntentInput = CreateCheckoutIntentSchema.extend({
+  idempotencyKey: IdempotencyKeySchema.optional(),
 });
 
 const GetOrderInput = z.object({
@@ -188,16 +195,24 @@ export const toolDefinitions = [
     title: 'Create a checkout intent',
     description:
       'Create a Stripe-backed checkout intent for a listing or accepted offer. Maps to POST /v1/checkout-intents. ' +
+      'Pass `idempotencyKey` (1-255 characters: letters, digits, _ . : -) to make retries safe: a retry with the ' +
+      'same key and arguments returns the original intent instead of creating a second one, and the same key ' +
+      'with different arguments is rejected. Use a new key for each distinct purchase. ' +
       'The response states the checkout intent status and whether a hosted Stripe Checkout URL was returned; it never ' +
       'claims a payment has completed (that requires Stripe webhook reconciliation on the CommerceBackend API).',
-    inputSchema: CreateCheckoutIntentSchema,
+    inputSchema: CreateCheckoutIntentInput,
     mutating: true,
     handler: async (args, { client, config }) => {
       const path = '/v1/checkout-intents';
+      const { idempotencyKey, ...body } = args;
       if (config.dryRun) {
-        return dryRunResult('POST', path, args);
+        return dryRunResult('POST', path, idempotencyKey ? { ...body, idempotencyKey } : body);
       }
-      const data = (await client.post(path, args)) as {
+      const data = (await client.post(
+        path,
+        body,
+        idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+      )) as {
         checkoutIntent?: { status?: string; checkoutUrl?: string | null };
       };
       const intent = data.checkoutIntent;
@@ -208,7 +223,32 @@ export const toolDefinitions = [
         : 'CommerceBackend did not return a checkoutIntent object.';
       return jsonResult({ summary, ...data });
     },
-  } satisfies ToolDefinition<typeof CreateCheckoutIntentSchema>,
+  } satisfies ToolDefinition<typeof CreateCheckoutIntentInput>,
+
+  {
+    name: 'commercebackend_preview_checkout_intent',
+    title: 'Preview a checkout decision without creating anything',
+    description:
+      'Ask what creating a checkout intent would decide right now: the purchase-policy decision, the reasons, ' +
+      'the amount, and the spending-limit signal. Maps to POST /v1/checkout-intents/preview. Read-only: it ' +
+      'creates no checkout intent, holds no inventory, changes no offer, and calls no Stripe API. The result is ' +
+      'NOT binding: policy, spend, and stock can change before a real creation, and creation applies the state at ' +
+      'that moment. Use it to learn whether a purchase will need human approval before you create it.',
+    inputSchema: PreviewCheckoutIntentSchema,
+    mutating: false,
+    handler: async (args, { client }) => {
+      const data = (await client.post('/v1/checkout-intents/preview', args)) as {
+        preview?: { policyDecision?: string; requiresHumanApproval?: boolean };
+      };
+      const preview = data.preview;
+      const summary = preview
+        ? `Preview only, not binding: policy decision "${preview.policyDecision}"` +
+          `${preview.requiresHumanApproval ? ' (human approval would be required)' : ''}. ` +
+          'Nothing was created and no payment was started.'
+        : 'CommerceBackend did not return a preview object.';
+      return jsonResult({ summary, ...data });
+    },
+  } satisfies ToolDefinition<typeof PreviewCheckoutIntentSchema>,
 
   {
     name: 'commercebackend_get_order',

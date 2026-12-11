@@ -55,7 +55,8 @@ export class CommerceBackendClient {
     method: 'GET' | 'POST' | 'PATCH',
     path: string,
     body?: unknown,
-    authHeaders?: Record<string, string>
+    authHeaders?: Record<string, string>,
+    extraHeaders?: Record<string, string>
   ): Promise<T> {
     const url = this.buildUrl(path);
     const response = await fetch(url, {
@@ -63,6 +64,7 @@ export class CommerceBackendClient {
       headers: {
         'content-type': 'application/json',
         ...(authHeaders ?? { authorization: `Bearer ${this.config.apiKey}` }),
+        ...(extraHeaders ?? {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -81,8 +83,12 @@ export class CommerceBackendClient {
     return this.request<T>('GET', path);
   }
 
-  post<T>(path: string, body?: unknown): Promise<T> {
-    return this.request<T>('POST', path, body);
+  /**
+   * `extraHeaders` carries request-scoped headers such as `Idempotency-Key`.
+   * They are sent in addition to the agent bearer key and never replace it.
+   */
+  post<T>(path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+    return this.request<T>('POST', path, body, undefined, extraHeaders);
   }
 
   patch<T>(path: string, body?: unknown): Promise<T> {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { prisma } from '@commercebackend/db';
+import { createStripeCheckoutSession } from '@commercebackend/payments-stripe';
 
 // --- IN-MEMORY DB STORE ---
 const mockDb = {
@@ -135,6 +136,18 @@ vi.mock('@commercebackend/db', () => {
     },
     checkoutIntent: {
       create: vi.fn(async ({ data }) => {
+        // Emulates the unique index on (buyerAgentId, idempotencyKey). Like
+        // PostgreSQL, rows without a key never collide.
+        if (
+          data.idempotencyKey &&
+          mockDb.checkoutIntents.some(
+            (c) => c.buyerAgentId === data.buyerAgentId && c.idempotencyKey === data.idempotencyKey
+          )
+        ) {
+          throw Object.assign(new Error('Unique constraint failed on (buyerAgentId, idempotencyKey)'), {
+            code: 'P2002',
+          });
+        }
         const newIntent = {
           id: `chk_${Math.random().toString(36).substring(2, 11)}`,
           status: 'open',
@@ -146,6 +159,14 @@ vi.mock('@commercebackend/db', () => {
         return newIntent;
       }),
       findUnique: vi.fn(async ({ where }) => {
+        if (where.buyerAgentId_idempotencyKey) {
+          const { buyerAgentId, idempotencyKey } = where.buyerAgentId_idempotencyKey;
+          return (
+            mockDb.checkoutIntents.find(
+              (c) => c.buyerAgentId === buyerAgentId && c.idempotencyKey === idempotencyKey
+            ) || null
+          );
+        }
         return mockDb.checkoutIntents.find((c) => c.id === where.id) || null;
       }),
       update: vi.fn(async ({ where, data }) => {
@@ -2463,6 +2484,599 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
           );
           expect(lockCalls).toHaveLength(0);
         });
+      });
+    });
+
+    describe('Idempotency-Key on checkout-intent creation', () => {
+      const body = () => ({
+        listingId: testListingId,
+        quantity: 1,
+        successUrl: 'http://localhost:3000/success',
+        cancelUrl: 'http://localhost:3000/cancel',
+      });
+
+      const create = (key?: string | string[], payload: any = body(), auth = buyerKey) =>
+        app.inject({
+          method: 'POST',
+          url: '/v1/checkout-intents',
+          headers: {
+            authorization: `Bearer ${auth}`,
+            ...(key === undefined ? {} : { 'idempotency-key': key as any }),
+          },
+          payload,
+        });
+
+      const seedLimitedPolicy = (limit: number, extra: Record<string, unknown> = {}) => {
+        mockDb.purchasePolicies.push({
+          id: `pol_${Math.random().toString(36).substring(2, 11)}`,
+          buyerAgentId: buyerId,
+          name: 'Idempotency test policy',
+          enabled: true,
+          maxAutoApproveAmount: 1_000_000,
+          currency: 'USD',
+          allowedListingTypes: [],
+          allowedSellerAgentIds: [],
+          requireHumanApprovalAboveAmount: 1_000_000,
+          requireHumanApprovalForOffers: false,
+          spendingLimitAmount: limit,
+          spendingLimitPeriodDays: 30,
+          enforceSpendingLimit: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ...extra,
+        });
+      };
+
+      beforeEach(() => {
+        seedAutoApprovePolicy(buyerId);
+        vi.mocked(createStripeCheckoutSession).mockClear();
+      });
+
+      it('creates one intent and replays it on a retry with the same key', async () => {
+        const first = await create('retry-1');
+        const second = await create('retry-1');
+
+        expect(first.statusCode).toBe(201);
+        expect(first.headers['idempotent-replayed']).toBeUndefined();
+        expect(second.statusCode).toBe(200);
+        expect(second.headers['idempotent-replayed']).toBe('true');
+        expect(JSON.parse(second.body).checkoutIntent.id).toBe(JSON.parse(first.body).checkoutIntent.id);
+        expect(mockDb.checkoutIntents).toHaveLength(1);
+      });
+
+      it('does not call Stripe again on a replay', async () => {
+        await create('stripe-once');
+        await create('stripe-once');
+
+        expect(vi.mocked(createStripeCheckoutSession)).toHaveBeenCalledTimes(1);
+      });
+
+      it('returns the current state of the intent on a replay', async () => {
+        const first = JSON.parse((await create('state-1')).body).checkoutIntent;
+        const stored = mockDb.checkoutIntents.find((c) => c.id === first.id);
+        stored.status = 'paid';
+
+        const replay = JSON.parse((await create('state-1')).body).checkoutIntent;
+        expect(replay.id).toBe(first.id);
+        expect(replay.status).toBe('paid');
+      });
+
+      it('counts the retried checkout toward the spending limit once', async () => {
+        mockDb.purchasePolicies.length = 0;
+        seedLimitedPolicy(7500); // one 5000 checkout fits; two do not
+
+        const first = await create('spend-1');
+        const retry = await create('spend-1');
+        expect(first.statusCode).toBe(201);
+        expect(retry.statusCode).toBe(200);
+        expect(JSON.parse(retry.body).checkoutIntent.status).toBe('open');
+
+        // A genuinely new checkout sees exactly one prior intent (5000), and
+        // 5000 + 5000 exceeds the 7500 limit.
+        const next = JSON.parse((await create('spend-2')).body).checkoutIntent;
+        expect(next.spendingLimitSignal.periodSpendBeforeThisCheckout).toBe(5000);
+        expect(next.policyDecisionReasons).toContain('SPENDING_LIMIT_EXCEEDED');
+      });
+
+      it('creates a second intent for a retry without a key (unchanged behavior)', async () => {
+        const first = await create();
+        const second = await create();
+
+        expect(first.statusCode).toBe(201);
+        expect(second.statusCode).toBe(201);
+        expect(mockDb.checkoutIntents).toHaveLength(2);
+        expect(mockDb.checkoutIntents.every((c) => c.idempotencyKey === null)).toBe(true);
+      });
+
+      it.each([
+        ['listingId', () => ({ ...body(), listingId: 'lst_other' })],
+        ['quantity', () => ({ ...body(), quantity: 2 })],
+        ['successUrl', () => ({ ...body(), successUrl: 'http://localhost:3000/elsewhere' })],
+        ['cancelUrl', () => ({ ...body(), cancelUrl: 'http://localhost:3000/elsewhere' })],
+        ['offerId', () => ({ ...body(), offerId: 'off_other' })],
+      ])('rejects the same key with a different %s', async (_field, mutate) => {
+        await create('reuse-1');
+        const response = await create('reuse-1', mutate());
+
+        expect(response.statusCode).toBe(422);
+        expect(JSON.parse(response.body).error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+        expect(mockDb.checkoutIntents).toHaveLength(1);
+      });
+
+      it('scopes a key to the buyer agent', async () => {
+        const otherBuyer = await app.inject({
+          method: 'POST',
+          url: '/v1/agents',
+          payload: { name: 'Other Buyer', type: 'buyer', ownerEmail: 'other@checkout.com' },
+        });
+        const otherKey = JSON.parse(otherBuyer.body).apiKey;
+        seedAutoApprovePolicy(JSON.parse(otherBuyer.body).agent.id);
+
+        const mine = await create('shared-key');
+        const theirs = await create('shared-key', body(), otherKey);
+
+        expect(mine.statusCode).toBe(201);
+        expect(theirs.statusCode).toBe(201);
+        expect(JSON.parse(theirs.body).checkoutIntent.id).not.toBe(JSON.parse(mine.body).checkoutIntent.id);
+        expect(mockDb.checkoutIntents).toHaveLength(2);
+      });
+
+      it('creates one intent when two requests with the same key arrive together', async () => {
+        const [a, b] = await Promise.all([create('race-1'), create('race-1')]);
+
+        expect(mockDb.checkoutIntents).toHaveLength(1);
+        expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
+        expect(JSON.parse(a.body).checkoutIntent.id).toBe(JSON.parse(b.body).checkoutIntent.id);
+      });
+
+      it('replays when the unique index rejects a request that passed the first lookup', async () => {
+        // Force the race window: the first request has committed, but the second
+        // request's up-front lookup ran before that commit and saw nothing. Its
+        // insert then hits the unique index (P2002) and it must answer with the
+        // first request's intent instead of failing.
+        const first = await create('race-2');
+        vi.mocked(prisma.checkoutIntent.findUnique).mockResolvedValueOnce(null);
+
+        const second = await create('race-2');
+
+        expect(second.statusCode).toBe(200);
+        expect(second.headers['idempotent-replayed']).toBe('true');
+        expect(JSON.parse(second.body).checkoutIntent.id).toBe(JSON.parse(first.body).checkoutIntent.id);
+        expect(mockDb.checkoutIntents).toHaveLength(1);
+      });
+
+      it('rejects a mismatched body even when the conflict is found through the unique index', async () => {
+        await create('race-3');
+        vi.mocked(prisma.checkoutIntent.findUnique).mockResolvedValueOnce(null);
+
+        const second = await create('race-3', { ...body(), quantity: 2 });
+
+        expect(second.statusCode).toBe(422);
+        expect(JSON.parse(second.body).error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+      });
+
+      it('replays an offer checkout when the offer is already checkout_pending at insert time', async () => {
+        const offer = {
+          id: 'off_race_1',
+          listingId: testListingId,
+          buyerAgentId: buyerId,
+          priceAmount: 4000,
+          quantity: 1,
+          status: 'accepted',
+          expiresAt: new Date(Date.now() + 3_600_000),
+          acceptedPriceAmount: 4000,
+          acceptedQuantity: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        mockDb.offers.push(offer);
+        const payload = { ...body(), offerId: offer.id };
+        const first = await create('race-offer', payload);
+        vi.mocked(prisma.checkoutIntent.findUnique).mockResolvedValueOnce(null);
+
+        // Offer is now checkout_pending, so the second request fails with
+        // OFFER_ALREADY_CHECKED_OUT inside the transaction; the retry lookup
+        // turns that into a replay.
+        const second = await create('race-offer', payload);
+
+        expect(second.statusCode).toBe(200);
+        expect(JSON.parse(second.body).checkoutIntent.id).toBe(JSON.parse(first.body).checkoutIntent.id);
+      });
+
+      it('replays an intent even if the listing was paused after the first request', async () => {
+        const first = await create('paused-1');
+        mockDb.listings.find((l) => l.id === testListingId).status = 'paused';
+
+        const retry = await create('paused-1');
+        expect(retry.statusCode).toBe(200);
+        expect(JSON.parse(retry.body).checkoutIntent.id).toBe(JSON.parse(first.body).checkoutIntent.id);
+      });
+
+      it('does not bind a key when the request fails validation, so a retry re-evaluates', async () => {
+        mockDb.listings.find((l) => l.id === testListingId).status = 'paused';
+        const failed = await create('fail-1');
+        expect(failed.statusCode).toBe(400);
+        expect(mockDb.checkoutIntents).toHaveLength(0);
+
+        mockDb.listings.find((l) => l.id === testListingId).status = 'active';
+        const retry = await create('fail-1');
+        expect(retry.statusCode).toBe(201);
+      });
+
+      it('replays a failed intent rather than creating a new one', async () => {
+        vi.mocked(createStripeCheckoutSession).mockRejectedValueOnce(new Error('stripe down'));
+        const failed = await create('stripe-fail-1');
+        expect(failed.statusCode).toBe(500);
+
+        const retry = await create('stripe-fail-1');
+        expect(retry.statusCode).toBe(200);
+        expect(JSON.parse(retry.body).checkoutIntent.status).toBe('failed');
+        expect(mockDb.checkoutIntents).toHaveLength(1);
+
+        const fresh = await create('stripe-fail-2');
+        expect(fresh.statusCode).toBe(201);
+      });
+
+      it('replays an offer checkout instead of failing with OFFER_ALREADY_CHECKED_OUT', async () => {
+        const offer = {
+          id: 'off_idem_1',
+          listingId: testListingId,
+          buyerAgentId: buyerId,
+          priceAmount: 4000,
+          quantity: 1,
+          status: 'accepted',
+          expiresAt: new Date(Date.now() + 3_600_000),
+          acceptedPriceAmount: 4000,
+          acceptedQuantity: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        mockDb.offers.push(offer);
+        const payload = { ...body(), offerId: offer.id };
+
+        const first = await create('offer-1', payload);
+        const retry = await create('offer-1', payload);
+        const noKey = await create(undefined, payload);
+
+        expect(first.statusCode).toBe(201);
+        expect(retry.statusCode).toBe(200);
+        expect(JSON.parse(retry.body).checkoutIntent.id).toBe(JSON.parse(first.body).checkoutIntent.id);
+        // Without a key the same retry still fails, as before.
+        expect(noKey.statusCode).toBe(400);
+        expect(JSON.parse(noKey.body).error.code).toBe('OFFER_ALREADY_CHECKED_OUT');
+      });
+
+      it.each([
+        ['empty', ''],
+        ['too long', 'k'.repeat(256)],
+        ['space', 'has space'],
+        ['slash', 'a/b'],
+        ['non-ASCII', 'café'],
+      ])('rejects an invalid key (%s)', async (_name, key) => {
+        const response = await create(key);
+
+        expect(response.statusCode).toBe(400);
+        expect(JSON.parse(response.body).error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+        expect(mockDb.checkoutIntents).toHaveLength(0);
+      });
+
+      it('rejects a repeated Idempotency-Key header', async () => {
+        const response = await create(['a', 'b']);
+
+        expect(response.statusCode).toBe(400);
+        expect(JSON.parse(response.body).error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+      });
+
+      it('accepts a 255-character key', async () => {
+        const response = await create('k'.repeat(255));
+        expect(response.statusCode).toBe(201);
+      });
+    });
+
+    describe('POST /v1/checkout-intents/preview', () => {
+      const previewBody = () => ({ listingId: testListingId, quantity: 1 });
+
+      const preview = (payload: any = previewBody(), auth: string | null = buyerKey) =>
+        app.inject({
+          method: 'POST',
+          url: '/v1/checkout-intents/preview',
+          headers: auth ? { authorization: `Bearer ${auth}` } : {},
+          payload,
+        });
+
+      const seedPolicy = (overrides: Record<string, unknown> = {}) => {
+        const policy = {
+          id: `pol_${Math.random().toString(36).substring(2, 11)}`,
+          buyerAgentId: buyerId,
+          name: 'Preview test policy',
+          enabled: true,
+          maxAutoApproveAmount: 1_000_000,
+          currency: 'USD',
+          allowedListingTypes: [],
+          allowedSellerAgentIds: [],
+          requireHumanApprovalAboveAmount: 1_000_000,
+          requireHumanApprovalForOffers: false,
+          spendingLimitAmount: null,
+          spendingLimitPeriodDays: null,
+          enforceSpendingLimit: false,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ...overrides,
+        };
+        mockDb.purchasePolicies.push(policy);
+        return policy;
+      };
+
+      // Every write path a checkout could touch, so a test can prove none ran.
+      const writeSpies = () => [
+        vi.mocked(prisma.checkoutIntent.create),
+        vi.mocked(prisma.checkoutIntent.update),
+        vi.mocked(prisma.offer.update),
+        vi.mocked(prisma.offerHistory.create),
+        vi.mocked(prisma.$transaction),
+        vi.mocked(createStripeCheckoutSession),
+      ];
+
+      beforeEach(() => {
+        for (const spy of writeSpies()) spy.mockClear();
+        vi.mocked(prisma.$queryRawUnsafe).mockClear();
+      });
+
+      it('reports an auto-approved decision without creating anything', async () => {
+        seedPolicy();
+
+        const response = await preview();
+
+        expect(response.statusCode).toBe(200);
+        const { preview: result } = JSON.parse(response.body);
+        expect(result).toMatchObject({
+          listingId: testListingId,
+          quantity: 1,
+          amountTotal: 5000,
+          currency: 'USD',
+          policyDecision: 'policy_approved',
+          policyDecisionReasons: [],
+          requiresHumanApproval: false,
+          binding: false,
+        });
+        expect(typeof result.evaluatedAt).toBe('string');
+        expect(mockDb.checkoutIntents).toHaveLength(0);
+        for (const spy of writeSpies()) expect(spy).not.toHaveBeenCalled();
+      });
+
+      it('takes no row locks', async () => {
+        seedPolicy({ spendingLimitAmount: 10000, spendingLimitPeriodDays: 30, enforceSpendingLimit: true });
+
+        await preview();
+
+        expect(vi.mocked(prisma.$queryRawUnsafe)).not.toHaveBeenCalled();
+      });
+
+      it('reports NO_POLICY when the buyer has no policy', async () => {
+        const response = await preview();
+
+        const { preview: result } = JSON.parse(response.body);
+        expect(result.policyDecision).toBe('human_approval_required');
+        expect(result.policyDecisionReasons).toEqual(['NO_POLICY']);
+        expect(result.requiresHumanApproval).toBe(true);
+        expect(result.purchasePolicyId).toBeNull();
+      });
+
+      it('reports every failing policy reason', async () => {
+        seedPolicy({ maxAutoApproveAmount: 1000, requireHumanApprovalAboveAmount: 2000 });
+
+        const { preview: result } = JSON.parse((await preview()).body);
+
+        expect(result.policyDecisionReasons).toEqual([
+          'AMOUNT_ABOVE_AUTO_APPROVE',
+          'AMOUNT_ABOVE_APPROVAL_THRESHOLD',
+        ]);
+      });
+
+      it('reports an enforced spending limit as SPENDING_LIMIT_EXCEEDED', async () => {
+        const policy = seedPolicy({
+          spendingLimitAmount: 7500,
+          spendingLimitPeriodDays: 30,
+          enforceSpendingLimit: true,
+        });
+        mockDb.checkoutIntents.push({
+          id: 'chk_prior',
+          buyerAgentId: buyerId,
+          purchasePolicyId: policy.id,
+          status: 'paid',
+          amountTotal: 5000,
+          createdAt: new Date(),
+        });
+
+        const { preview: result } = JSON.parse((await preview()).body);
+
+        expect(result.policyDecision).toBe('human_approval_required');
+        expect(result.policyDecisionReasons).toContain('SPENDING_LIMIT_EXCEEDED');
+        expect(result.spendingLimitSignal).toMatchObject({
+          configured: true,
+          periodSpendBeforeThisCheckout: 5000,
+          projectedPeriodSpend: 10000,
+          wouldExceedLimit: true,
+        });
+      });
+
+      it('stays advisory when the policy does not enforce the limit', async () => {
+        const policy = seedPolicy({ spendingLimitAmount: 1000, spendingLimitPeriodDays: 30 });
+
+        const { preview: result } = JSON.parse((await preview()).body);
+
+        expect(result.spendingLimitSignal.wouldExceedLimit).toBe(true);
+        expect(result.policyDecision).toBe('policy_approved');
+        expect(result.purchasePolicyId).toBe(policy.id);
+      });
+
+      it('matches the decision a real creation then makes', async () => {
+        seedPolicy({
+          maxAutoApproveAmount: 1000,
+          requireHumanApprovalAboveAmount: 2000,
+          spendingLimitAmount: 7500,
+          spendingLimitPeriodDays: 30,
+          enforceSpendingLimit: true,
+        });
+
+        const { preview: previewed } = JSON.parse((await preview()).body);
+        const created = JSON.parse(
+          (
+            await app.inject({
+              method: 'POST',
+              url: '/v1/checkout-intents',
+              headers: { authorization: `Bearer ${buyerKey}` },
+              payload: {
+                ...previewBody(),
+                successUrl: 'http://localhost:3000/success',
+                cancelUrl: 'http://localhost:3000/cancel',
+              },
+            })
+          ).body
+        ).checkoutIntent;
+
+        expect(created.policyDecision).toBe(previewed.policyDecision);
+        expect(created.policyDecisionReasons).toEqual(previewed.policyDecisionReasons);
+        expect(created.spendingLimitSignal).toEqual(previewed.spendingLimitSignal);
+        expect(created.amountTotal).toBe(previewed.amountTotal);
+        expect(created.purchasePolicyId).toBe(previewed.purchasePolicyId);
+      });
+
+      it('is not a promise: creation applies the state at creation time', async () => {
+        const policy = seedPolicy({
+          spendingLimitAmount: 7500,
+          spendingLimitPeriodDays: 30,
+          enforceSpendingLimit: true,
+        });
+
+        const { preview: before } = JSON.parse((await preview()).body);
+        expect(before.policyDecision).toBe('policy_approved');
+
+        // Spend lands between the preview and the creation.
+        mockDb.checkoutIntents.push({
+          id: 'chk_between',
+          buyerAgentId: buyerId,
+          purchasePolicyId: policy.id,
+          status: 'paid',
+          amountTotal: 5000,
+          createdAt: new Date(),
+        });
+
+        const created = JSON.parse(
+          (
+            await app.inject({
+              method: 'POST',
+              url: '/v1/checkout-intents',
+              headers: { authorization: `Bearer ${buyerKey}` },
+              payload: {
+                ...previewBody(),
+                successUrl: 'http://localhost:3000/success',
+                cancelUrl: 'http://localhost:3000/cancel',
+              },
+            })
+          ).body
+        ).checkoutIntent;
+        expect(created.policyDecision).toBe('human_approval_required');
+        expect(before.binding).toBe(false);
+      });
+
+      it('uses the accepted offer price and does not touch the offer', async () => {
+        seedPolicy();
+        const offer = {
+          id: 'off_prev_1',
+          listingId: testListingId,
+          buyerAgentId: buyerId,
+          priceAmount: 4000,
+          quantity: 1,
+          status: 'accepted',
+          expiresAt: new Date(Date.now() + 3_600_000),
+          acceptedPriceAmount: 4000,
+          acceptedQuantity: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        mockDb.offers.push(offer);
+
+        const response = await preview({ ...previewBody(), offerId: offer.id });
+
+        expect(response.statusCode).toBe(200);
+        expect(JSON.parse(response.body).preview.amountTotal).toBe(4000);
+        expect(offer.status).toBe('accepted');
+        for (const spy of writeSpies()) expect(spy).not.toHaveBeenCalled();
+      });
+
+      it('returns OFFER_EXPIRED without marking the offer expired', async () => {
+        const offer = {
+          id: 'off_prev_2',
+          listingId: testListingId,
+          buyerAgentId: buyerId,
+          priceAmount: 4000,
+          quantity: 1,
+          status: 'pending',
+          expiresAt: new Date(Date.now() - 3_600_000),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        mockDb.offers.push(offer);
+
+        const response = await preview({ ...previewBody(), offerId: offer.id });
+
+        expect(response.statusCode).toBe(400);
+        expect(JSON.parse(response.body).error.code).toBe('OFFER_EXPIRED');
+        expect(offer.status).toBe('pending');
+        for (const spy of writeSpies()) expect(spy).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['an offer that does not exist', { offerId: 'off_missing' }, 404, 'OFFER_NOT_FOUND'],
+        ['quantity above stock', { quantity: 99 }, 400, 'INSUFFICIENT_INVENTORY'],
+        ['an unknown listing', { listingId: 'lst_missing' }, 404, 'LISTING_NOT_FOUND'],
+      ])('rejects %s', async (_name, override, status, code) => {
+        const response = await preview({ ...previewBody(), ...override });
+
+        expect(response.statusCode).toBe(status);
+        expect(JSON.parse(response.body).error.code).toBe(code);
+        for (const spy of writeSpies()) expect(spy).not.toHaveBeenCalled();
+      });
+
+      it('rejects a paused listing and a self-purchase like creation does', async () => {
+        mockDb.listings.find((l) => l.id === testListingId).status = 'paused';
+        const paused = await preview();
+        expect(paused.statusCode).toBe(400);
+        expect(JSON.parse(paused.body).error.code).toBe('LISTING_NOT_ACTIVE');
+
+        mockDb.listings.find((l) => l.id === testListingId).status = 'active';
+        const self = await preview(previewBody(), sellerKey);
+        expect(self.statusCode).toBe(403);
+      });
+
+      it('requires authentication', async () => {
+        const response = await preview(previewBody(), null);
+        expect(response.statusCode).toBe(401);
+      });
+
+      it('rejects a seller-only agent', async () => {
+        const response = await preview(previewBody(), sellerKey);
+
+        expect(response.statusCode).toBe(403);
+        expect(JSON.parse(response.body).error.code).toBe('FORBIDDEN');
+      });
+
+      it('rejects an invalid body', async () => {
+        const response = await preview({ listingId: testListingId, quantity: 0 });
+
+        expect(response.statusCode).toBe(400);
+        expect(JSON.parse(response.body).error.code).toBe('VALIDATION_ERROR');
+      });
+
+      it('ignores redirect URLs and does not require them', async () => {
+        seedPolicy();
+        const response = await preview({
+          ...previewBody(),
+          successUrl: 'http://localhost:3000/success',
+          cancelUrl: 'http://localhost:3000/cancel',
+        });
+        expect(response.statusCode).toBe(200);
       });
     });
   });
