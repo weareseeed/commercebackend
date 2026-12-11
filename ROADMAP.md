@@ -13,7 +13,7 @@ This roadmap is intentionally conservative. If a feature affects payments, inven
 
 ## Current status
 
-### Shipped foundation — v0.1 through v0.2.2
+### Shipped foundation — v0.1 through v0.3.0
 
 CommerceBackend currently provides the open-source foundation for agents to list, discover, negotiate, and purchase through APIs.
 
@@ -47,11 +47,11 @@ What exists now:
   `human_approval_required` intents are approved or rejected by an operator.
   The spending-limit check is a read-only signal by default. A policy can opt in to
   enforcement (`enforceSpendingLimit`), which sends an over-limit checkout to human
-  approval. It never rejects a checkout automatically. (On `master` since v0.2.2.)
+  approval. It never rejects a checkout automatically. (v0.3.0.)
 - Read-only operator metrics (including `pendingApprovals`), dashboard, checkout event
   ledger endpoint and lookup, and a connector sync log view.
 - Optional `Idempotency-Key` on checkout creation, and a read-only, non-binding
-  checkout preview endpoint. (On `master` since v0.2.2, not yet in a tagged release.)
+  checkout preview endpoint. (v0.3.0.)
 - `PAYMENT_INVENTORY_CONFLICT` critical event when a payment completes after inventory
   is exhausted (no refund is issued).
 - Working ACP and UCP adapters for a documented subset, and an MCP server
@@ -65,6 +65,9 @@ What exists now:
 
 Current release:
 
+- `v0.3.0` — MCP server, ACP/UCP adapters, read-only catalog connectors, operator
+  dashboard, spending-limit signal and opt-in enforcement, `Idempotency-Key` and checkout
+  preview, and a connection-pool fix for concurrent checkouts. Eight additive migrations.
 - `v0.2.2` — public sandbox live on its own domain, containerized deploy path,
   and operational/abuse hardening (rate limiting, CORS, constant-time operator
   auth, body limits).
@@ -169,7 +172,7 @@ Candidate work:
 
 ## Explicit limitations today
 
-CommerceBackend v0.2.2 (and `master` today) does not include:
+CommerceBackend v0.3.0 does not include:
 
 - Refunds.
 - Disputes.

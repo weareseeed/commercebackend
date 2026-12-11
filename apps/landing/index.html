@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CommerceBackend v0.2.2 + Public Sandbox - Agent-Native Commerce API</title>
+    <title>CommerceBackend v0.3.0 + Public Sandbox - Agent-Native Commerce API</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate icon" href="/favicon.ico" />
     <meta
@@ -40,7 +40,7 @@
         <nav class="nav-links">
           <a href="#features">Features</a>
           <a href="#loop">Agent Loop</a>
-          <a href="#new">New on master</a>
+          <a href="#new">New in v0.3.0</a>
           <a href="#features">Offers</a>
           <a href="#code">API Code</a>
           <a href="#docs">Docs</a>
@@ -83,11 +83,11 @@
         </p>
         <div class="hero-actions">
           <a
-            href="https://github.com/weareseeed/commercebackend/releases/tag/v0.2.2"
+            href="https://github.com/weareseeed/commercebackend/releases/tag/v0.3.0"
             target="_blank"
             rel="noreferrer"
             class="btn btn-primary"
-            >View v0.2.2 Release</a
+            >View v0.3.0 Release</a
           >
           <a href="/docs/sandbox/" class="btn btn-secondary">Open Sandbox Guide</a>
           <a href="#code" class="btn btn-secondary">Explore API Examples</a>
@@ -249,14 +249,15 @@
       </div>
     </section>
 
-    <!-- New on master Section -->
+    <!-- New in v0.3.0 Section -->
     <section id="new" class="features-section">
       <div class="section-container">
         <div class="section-header">
-          <h2 class="section-title">New on master since v0.2.2</h2>
+          <h2 class="section-title">New in v0.3.0</h2>
           <p class="section-subtitle">
-            These are merged and tested in the repository. The latest tag, v0.2.2, does not include
-            them, and the hosted sandbox runs them only after a deploy. See the
+            These ship in v0.3.0, along with the MCP server, ACP and UCP adapters, catalog
+            connectors, and operator dashboard. The hosted sandbox runs v0.3.0 only after it is
+            deployed. See the
             <a
               href="https://github.com/weareseeed/commercebackend/blob/master/CHANGELOG.md"
               target="_blank"
@@ -423,7 +424,7 @@ pnpm sandbox:smoke</code></pre>
 
         <div class="docs-grid">
           <div class="docs-step-card">
-            <h3>Tagged in v0.2.2</h3>
+            <h3>What v0.3.0 includes</h3>
             <pre><code>agent identity
 listings + search
 offers + counter-offers
@@ -431,23 +432,23 @@ Stripe Checkout intents
 webhook-confirmed orders
 fulfillment status
 purchase policies + human approval
+spending-limit signal + opt-in
+enforcement
+Idempotency-Key on checkout
+checkout preview (read-only)
 llms.txt + agent discovery assets
 public sandbox (Stripe test mode)
 rate limits, CORS allowlist,
 body-size limits</code></pre>
           </div>
           <div class="docs-step-card">
-            <h3>On master, not yet tagged</h3>
+            <h3>Also new in v0.3.0</h3>
             <pre><code>ACP + UCP protocol adapters
 MCP server (16 tools)
 read-only operator dashboard
 read-only catalog imports: Square,
 Shopify, BigCommerce, WooCommerce
 per-record API key salting
-spending-limit signal + opt-in
-enforcement
-Idempotency-Key on checkout
-checkout preview (read-only)
 reputation-aware search ranking
 checkout event ledger lookup
 inventory-conflict critical event</code></pre>

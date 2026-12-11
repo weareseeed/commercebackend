@@ -1,4 +1,4 @@
-# Architecture Overview - CommerceBackend v0.2
+# Architecture Overview - CommerceBackend v0.3
 
 CommerceBackend is an open-source, agent-first commerce backend designed specifically for autonomous AI agents that need API-native listing discovery, offers, checkout, and fulfillment primitives.
 

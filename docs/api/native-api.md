@@ -23,7 +23,7 @@ All requests and responses use JSON. Unsuccessful responses follow the standard 
   {
     "ok": true,
     "service": "commercebackend-api",
-    "version": "0.2.2",
+    "version": "0.3.0",
     "mode": "development",
     "stripeMode": "mocked"
   }

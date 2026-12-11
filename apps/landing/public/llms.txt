@@ -16,7 +16,7 @@ CommerceBackend is an open-source, agent-first commerce backend owned and mainta
 - **MCP Server**: https://github.com/weareseeed/commercebackend/tree/master/packages/mcp
 - **MCP Tool Spec**: https://github.com/weareseeed/commercebackend/blob/master/docs/api/mcp-tool-spec.md
 - **License**: Apache-2.0
-- **Current Release Target**: v0.2.2
+- **Current Release Target**: v0.3.0
 
 ## Disambiguation
 
