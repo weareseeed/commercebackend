@@ -36,7 +36,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // The slice of a Prisma client the spending-limit signal needs. Satisfied by
 // both a transaction client (creation) and the root client (preview).
-type SignalClient = Pick<Prisma.TransactionClient, 'checkoutIntent' | '$queryRawUnsafe'>;
+type SignalClient = Pick<Prisma.TransactionClient, 'checkoutIntent' | 'purchasePolicy' | '$queryRawUnsafe'>;
 
 type CheckoutDecision = {
   purchasePolicy: any | null;
@@ -61,13 +61,18 @@ type CheckoutIntentWithApproval = {
 };
 
 export class CheckoutService {
+  // `client` must be the transaction client when the caller holds a transaction.
+  // Using the root client here would check out a second pool connection while the
+  // transaction keeps the first (and the listing row lock), which exhausts the
+  // pool and times the transactions out under concurrent checkouts.
   private static async evaluatePurchasePolicy(
+    client: Pick<SignalClient, 'purchasePolicy'>,
     buyerAgentId: string,
     listing: any,
     amountTotal: number,
     hasOffer: boolean
   ): Promise<{ purchasePolicy: any | null; policyDecision: PolicyDecision; reasons: PolicyDecisionReason[] }> {
-    const purchasePolicy = await prisma.purchasePolicy.findFirst({
+    const purchasePolicy = await client.purchasePolicy.findFirst({
       where: {
         buyerAgentId,
         enabled: true,
@@ -184,6 +189,7 @@ export class CheckoutService {
     options: { lock: boolean }
   ): Promise<CheckoutDecision> {
     const policyEvaluation = await CheckoutService.evaluatePurchasePolicy(
+      client,
       buyerAgentId,
       listing,
       amountTotal,
