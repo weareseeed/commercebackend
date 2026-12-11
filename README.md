@@ -89,6 +89,19 @@ This checks repository parity, required public content types, and public product
 - **ACP adapter**: Working inbound/outbound mapping (product feed + checkout sessions) for a scoped subset of the Agentic Commerce Protocol (ACP); see `docs/api/protocol-acp.md`.
 - **UCP adapter**: CommerceBackend's own vendor-neutral, schema.org-inspired commerce mapping layer, with a working inbound/outbound mapping and API entry points (`/v1/protocols/ucp/*`); see [`docs/api/protocol-ucp.md`](docs/api/protocol-ucp.md) for the supported subset. Not a claim of conformance to any named external "UCP" standard.
 
+### Merged on `master` since v0.2.2 (not yet in a tagged release)
+
+These are in the repository and covered by tests. The latest tag, v0.2.2, does not include them, and the hosted sandbox runs them only after a deploy. The ACP and UCP adapters, the MCP server, the catalog connectors, and the operator dashboard described elsewhere in this file are also on `master` only. See [`CHANGELOG.md`](CHANGELOG.md).
+
+- **Decision reasons**: `policyDecisionReasons` on a checkout intent explains why a checkout needed human approval (informational).
+- **Spending limit**: A policy can carry a spending limit (`spendingLimitAmount` per `spendingLimitPeriodDays`). By default it is a read-only `spendingLimitSignal`. With `enforceSpendingLimit: true`, a checkout that would exceed the limit goes to human approval (reason `SPENDING_LIMIT_EXCEEDED`). Enforcement only adds human review. It never rejects a checkout and never approves one.
+- **Retry-safe checkout**: Send an optional `Idempotency-Key` header on `POST /v1/checkout-intents`. A retry with the same key and body returns the original intent (HTTP 200, `Idempotent-Replayed: true`) instead of creating a second intent that counts twice against the spending limit. The same key with a different body returns `422 IDEMPOTENCY_KEY_REUSED`. Without the header, behavior is unchanged.
+- **Checkout preview**: `POST /v1/checkout-intents/preview` reports the policy decision, reasons, amount, and spending-limit signal that creation would produce. It creates nothing, takes no locks, and calls no Stripe API. The result is a snapshot, not a promise (`binding: false`).
+- **Reputation signal**: Each seller has a read-only reputation score. Search can optionally rank by it (`rank_by_reputation`).
+- **Operator visibility**: Read-only operator metrics (including `pendingApprovals`), a checkout event ledger, and a connector sync log view in the operator dashboard.
+- **MCP server**: [`packages/mcp`](packages/mcp) exposes 16 tools, including offer negotiation (`counter`, `reject`, `cancel`, `accept-counter`) and the read-only checkout preview.
+- **Inventory conflict detection**: A payment that completes after inventory is exhausted raises a `PAYMENT_INVENTORY_CONFLICT` critical event. No refund is issued.
+
 ## Explicitly NOT Supported in v0.2
 
 - Human storefront layouts or marketplace search browsing UIs.
