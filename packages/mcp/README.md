@@ -16,6 +16,10 @@ This package implements the contract in [`docs/api/mcp-tool-spec.md`](../../docs
 | `commercebackend_update_listing`               | `PATCH /v1/listings/:id`                 |
 | `commercebackend_create_offer`                 | `POST /v1/listings/:id/offers`           |
 | `commercebackend_accept_offer`                 | `POST /v1/offers/:id/accept`             |
+| `commercebackend_reject_offer`                 | `POST /v1/offers/:id/reject`             |
+| `commercebackend_counter_offer`                | `POST /v1/offers/:id/counter`            |
+| `commercebackend_accept_counter_offer`         | `POST /v1/offers/:id/accept-counter`     |
+| `commercebackend_cancel_offer`                 | `POST /v1/offers/:id/cancel`             |
 | `commercebackend_create_checkout_intent`       | `POST /v1/checkout-intents`              |
 | `commercebackend_get_agent`                    | `GET /v1/agents/:id`                     |
 | `commercebackend_get_order`                    | `GET /v1/orders/:id`                     |

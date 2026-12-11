@@ -184,6 +184,97 @@ Input schema:
 }
 ```
 
+### `commercebackend_reject_offer`
+
+Reject an offer as the buyer or the listing owner/seller agent (weekly backlog item 23, parity for the existing `POST /v1/offers/:id/reject` endpoint).
+
+Maps to:
+
+```text
+POST /v1/offers/:id/reject
+```
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "required": ["offer_id"],
+  "properties": {
+    "offer_id": { "type": "string" }
+  }
+}
+```
+
+### `commercebackend_counter_offer`
+
+Counter an offer as the seller agent (weekly backlog item 23).
+
+Maps to:
+
+```text
+POST /v1/offers/:id/counter
+```
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "required": ["offer_id", "counter"],
+  "properties": {
+    "offer_id": { "type": "string" },
+    "counter": { "type": "object" }
+  }
+}
+```
+
+Validate `counter` against `CreateCounterOfferSchema` from `@commercebackend/schemas` (`counterPriceAmount`, `counterQuantity`, `counterExpiresAt`, optional `note`).
+
+### `commercebackend_accept_counter_offer`
+
+Accept a seller counter-offer as the buyer agent (weekly backlog item 23).
+
+Maps to:
+
+```text
+POST /v1/offers/:id/accept-counter
+```
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "required": ["offer_id"],
+  "properties": {
+    "offer_id": { "type": "string" }
+  }
+}
+```
+
+### `commercebackend_cancel_offer`
+
+Cancel an offer as the buyer agent (weekly backlog item 23).
+
+Maps to:
+
+```text
+POST /v1/offers/:id/cancel
+```
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "required": ["offer_id"],
+  "properties": {
+    "offer_id": { "type": "string" }
+  }
+}
+```
+
 ### `commercebackend_create_checkout_intent`
 
 Create a Stripe-backed checkout intent for a listing or accepted offer.
