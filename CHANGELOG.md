@@ -58,6 +58,14 @@ Shipped on `master` since v0.2.2 (not yet tagged). PR numbers refer to
 - Rate limiting is skipped under Vitest, and proxy trust is configurable through
   `TRUST_PROXY` (#147).
 
+### Fixed
+- `POST /v1/checkout-intents` no longer returns HTTP 500 when concurrent checkouts
+  reach the database pool size (about 9 connections by default). The purchase-policy
+  lookup ran on the root Prisma client inside the creation transaction, so each
+  in-flight request held one connection and waited for a second one. It now runs on
+  the transaction client. Policy decisions, the `PurchasePolicy` row lock, and
+  spending-limit behavior are unchanged. No API or schema change.
+
 ## [0.2.2] - 2026-08-10
 
 Public sandbox live at `https://api.commercebackend.com` (Stripe test mode

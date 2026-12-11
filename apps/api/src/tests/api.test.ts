@@ -2484,6 +2484,60 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
           );
           expect(lockCalls).toHaveLength(0);
         });
+
+        // Regression: the policy lookup used the root client inside the creation
+        // transaction, so every in-flight checkout held one pool connection for
+        // the transaction and waited for a second one for the lookup. Once the
+        // concurrent checkouts reached the pool size (about 9 by default), no
+        // request could get its second connection and each one failed with HTTP
+        // 500 after a pool or transaction timeout.
+        it('runs the policy lookup, prior-spend read, and locks on the transaction client, never the root client', async () => {
+          seedPolicyWithSpendingLimit(buyerId, {
+            spendingLimitAmount: 10000,
+            spendingLimitPeriodDays: 30,
+            enforceSpendingLimit: true,
+          });
+
+          // The default mock hands the root client to the transaction callback, which
+          // hides this bug. Give the callback a distinct client that reaches the same
+          // in-memory store, then count what the root client was asked to do while the
+          // transaction was open. Each such call needs its own pool connection.
+          const rootPolicyLookup = vi.mocked(prisma.purchasePolicy.findFirst);
+          const rootSpendRead = vi.mocked(prisma.checkoutIntent.findMany);
+          const rootRawQuery = vi.mocked(prisma.$queryRawUnsafe);
+          const txPolicyLookup = vi.fn(rootPolicyLookup.getMockImplementation()!);
+          const txSpendRead = vi.fn(rootSpendRead.getMockImplementation()!);
+          const txRawQuery = vi.fn(rootRawQuery.getMockImplementation()!);
+          const txClient = {
+            ...(prisma as any),
+            purchasePolicy: { ...(prisma as any).purchasePolicy, findFirst: txPolicyLookup },
+            checkoutIntent: { ...(prisma as any).checkoutIntent, findMany: txSpendRead },
+            $queryRawUnsafe: txRawQuery,
+          };
+
+          rootPolicyLookup.mockClear();
+          rootSpendRead.mockClear();
+          rootRawQuery.mockClear();
+          const rootCallsWhileTransactionOpen = { policyLookup: -1, spendRead: -1, rawQuery: -1 };
+          vi.mocked(prisma.$transaction).mockImplementationOnce((async (callback: any) => {
+            const result = await callback(txClient);
+            rootCallsWhileTransactionOpen.policyLookup = rootPolicyLookup.mock.calls.length;
+            rootCallsWhileTransactionOpen.spendRead = rootSpendRead.mock.calls.length;
+            rootCallsWhileTransactionOpen.rawQuery = rootRawQuery.mock.calls.length;
+            return result;
+          }) as any);
+
+          const response = await createCheckout();
+
+          expect(response.statusCode).toBe(201);
+          expect(rootCallsWhileTransactionOpen).toEqual({ policyLookup: 0, spendRead: 0, rawQuery: 0 });
+          expect(txPolicyLookup).toHaveBeenCalledTimes(1);
+          expect(txSpendRead).toHaveBeenCalledTimes(1);
+          // The listing row lock and the purchase policy row lock (#217) both stay in place.
+          const lockQueries = txRawQuery.mock.calls.map(([query]) => query as string);
+          expect(lockQueries.filter((q) => q.includes('"Listing"') && q.includes('FOR UPDATE'))).toHaveLength(1);
+          expect(lockQueries.filter((q) => q.includes('"PurchasePolicy"') && q.includes('FOR UPDATE'))).toHaveLength(1);
+        });
       });
     });
 
