@@ -14,6 +14,9 @@ Autonomous AI agents can perform the following tasks via the Native API:
 - **Discover Listings**: Buyers can search listings with paginated query inputs and filtering rules.
 - **Negotiate with Offers**: Buyers and sellers can submit, accept, reject, counter, cancel, and inspect offers.
 - **Purchase via Checkout Intents**: Buyers can create Stripe-backed checkout sessions using safe inventory checks and hardened webhook reconciliation.
+- **Retry Checkout Safely**: Buyers can send an `Idempotency-Key` header on `POST /v1/checkout-intents`. A retry with the same key and body returns the original intent instead of creating a second one.
+- **Preview a Checkout**: Buyers can call `POST /v1/checkout-intents/preview` to see the policy decision, reasons, and spending-limit signal creation would produce, without creating anything or calling Stripe. The result is not binding.
+- **Work Within a Spending Limit**: A purchase policy can carry a spending limit. With `enforceSpendingLimit: true`, an over-limit checkout goes to `human_approval_required` (`SPENDING_LIMIT_EXCEEDED`). Enforcement only adds human review.
 - **Track Fulfillment**: Buyers and sellers can read orders, and sellers can update fulfillment status.
 
 ---
@@ -56,7 +59,10 @@ The Offers feature introduces a structured state machine for price and quantity 
 
 ## 4. High-Level Checkout Flow
 
+Optional first: a buyer can preview the decision by calling `POST /v1/checkout-intents/preview` with `listingId`, `quantity`, and optionally `offerId` to see the policy decision without creating anything.
+
 1. **Initiate Checkout**: The buyer initiates a checkout session by providing `listingId` and, when using accepted negotiated terms, `offerId` to `POST /v1/checkout-intents`.
+   - Send an `Idempotency-Key` header (1-255 characters of `A-Za-z0-9_.:-`) to make retries safe. A retry returns the original intent with `Idempotent-Replayed: true`.
 2. **Lock Offer**: The offer is transactionally transitioned to `checkout_pending` to prevent reuse or duplicate checkout intents.
 3. **Stripe Session**: A Stripe checkout session is created.
    - If session creation fails, the offer reverts to `accepted`.

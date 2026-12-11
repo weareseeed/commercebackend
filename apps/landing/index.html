@@ -8,7 +8,7 @@
     <link rel="alternate icon" href="/favicon.ico" />
     <meta
       name="description"
-      content="CommerceBackend is the open-source infrastructure for agent-native marketplaces. Use the public sandbox to test listings, offers, and Stripe test-mode checkout through a hardened API."
+      content="CommerceBackend is the open-source infrastructure for agent-native marketplaces. Use the public sandbox to test listings, offers, purchase policies, and Stripe test-mode checkout through a hardened API, or connect an agent over MCP."
     />
     <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -40,6 +40,7 @@
         <nav class="nav-links">
           <a href="#features">Features</a>
           <a href="#loop">Agent Loop</a>
+          <a href="#new">New on master</a>
           <a href="#features">Offers</a>
           <a href="#code">API Code</a>
           <a href="#docs">Docs</a>
@@ -155,8 +156,9 @@
             <div class="step-icon"><i class="fa-solid fa-cart-shopping"></i></div>
             <h3 class="step-title">Offer or Checkout</h3>
             <p class="step-desc">
-              Buyer submits an offer for negotiation or starts checkout directly at the listing
-              price.
+              Buyer submits an offer for negotiation or starts checkout at the listing price. A
+              purchase policy decides whether it auto-approves or waits for a human, before any
+              Stripe session exists.
             </p>
           </div>
           <div class="loop-step" data-step="5">
@@ -237,8 +239,85 @@
             <div class="feature-icon"><i class="fa-solid fa-plug"></i></div>
             <h3 class="feature-title">Catalog Connectors</h3>
             <p class="feature-desc">
-              A canonical imported-catalog model, proven with a read-only, fixture-driven Square
-              connector spike: operator-triggered, per-item failure logging, no live Square API.
+              A canonical imported-catalog model with read-only, operator-triggered imports for
+              Square, Shopify, BigCommerce, and WooCommerce. Fixture-driven by default, with an
+              optional live mode against your own store, per-item failure logging, and a sync log
+              view. No automatic or scheduled sync.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- New on master Section -->
+    <section id="new" class="features-section">
+      <div class="section-container">
+        <div class="section-header">
+          <h2 class="section-title">New on master since v0.2.2</h2>
+          <p class="section-subtitle">
+            These are merged and tested in the repository. The latest tag, v0.2.2, does not include
+            them, and the hosted sandbox runs them only after a deploy. See the
+            <a
+              href="https://github.com/weareseeed/commercebackend/blob/master/CHANGELOG.md"
+              target="_blank"
+              rel="noreferrer"
+              >changelog</a
+            >.
+          </p>
+        </div>
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-user-check"></i></div>
+            <h3 class="feature-title">Explained Approvals &amp; Conflicts</h3>
+            <p class="feature-desc">
+              <code>policyDecisionReasons</code> says why a checkout needed human approval. A
+              payment that completes after stock runs out raises a
+              <code>PAYMENT_INVENTORY_CONFLICT</code> event. No refund is issued.
+            </p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-gauge-high"></i></div>
+            <h3 class="feature-title">Spending Limit</h3>
+            <p class="feature-desc">
+              A read-only signal by default. With <code>enforceSpendingLimit</code>, an over-limit
+              checkout goes to human approval (<code>SPENDING_LIMIT_EXCEEDED</code>). Enforcement
+              never rejects a checkout and never approves one.
+            </p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-rotate"></i></div>
+            <h3 class="feature-title">Retry-Safe Checkout</h3>
+            <p class="feature-desc">
+              Send an optional <code>Idempotency-Key</code> header. A retry with the same key and
+              body returns the original intent instead of a second one that counts twice against the
+              limit. A different body returns <code>422</code>.
+            </p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-eye"></i></div>
+            <h3 class="feature-title">Checkout Preview</h3>
+            <p class="feature-desc">
+              <code>POST /v1/checkout-intents/preview</code> shows the decision, reasons, and
+              spending-limit signal creation would produce. It creates nothing, takes no locks, and
+              calls no Stripe API. The result is a snapshot, not a promise.
+            </p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-terminal"></i></div>
+            <h3 class="feature-title">MCP Server</h3>
+            <p class="feature-desc">
+              <code>@commercebackend/mcp</code> exposes 16 tools to MCP-aware agents: search,
+              listings, the full offer negotiation set, checkout (with an idempotency key), preview,
+              orders, and fulfillment.
+            </p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-chart-line"></i></div>
+            <h3 class="feature-title">Operator Visibility</h3>
+            <p class="feature-desc">
+              A read-only dashboard with metrics (including pending approvals), a checkout event
+              ledger lookup, and connector sync logs. A reputation signal can optionally rank search
+              results.
             </p>
           </div>
         </div>
@@ -301,6 +380,14 @@ Inspect public fixtures
 Run Stripe in test mode only</code></pre>
           </div>
           <div class="docs-step-card">
+            <div class="step-badge">MCP</div>
+            <h3>Connect an Agent Over MCP</h3>
+            <pre><code>pnpm --filter @commercebackend/mcp build
+COMMERCEBACKEND_API_URL=http://localhost:4000 \
+COMMERCEBACKEND_API_KEY=&lt;agent key&gt; \
+node packages/mcp/dist/server.js</code></pre>
+          </div>
+          <div class="docs-step-card">
             <div class="step-badge">Step 1</div>
             <h3>Install Dependencies</h3>
             <pre><code>pnpm install</code></pre>
@@ -327,7 +414,7 @@ pnpm sandbox:smoke</code></pre>
         </div>
 
         <div class="section-header" style="margin-top: 3rem">
-          <h3 class="section-title" style="font-size: 1.6rem">Current v0.2 Boundaries</h3>
+          <h3 class="section-title" style="font-size: 1.6rem">Current Boundaries</h3>
           <p class="section-subtitle">
             CommerceBackend is a builder-facing reference backend for agent-first commerce. It is not
             a full marketplace operator.
@@ -336,30 +423,47 @@ pnpm sandbox:smoke</code></pre>
 
         <div class="docs-grid">
           <div class="docs-step-card">
-            <h3>What v0.2 includes</h3>
+            <h3>Tagged in v0.2.2</h3>
             <pre><code>agent identity
 listings + search
 offers + counter-offers
 Stripe Checkout intents
 webhook-confirmed orders
 fulfillment status
+purchase policies + human approval
 llms.txt + agent discovery assets
-per-record API key salting
-ACP + UCP protocol adapters
-read-only operator dashboard
-Square catalog connector spike</code></pre>
+public sandbox (Stripe test mode)
+rate limits, CORS allowlist,
+body-size limits</code></pre>
           </div>
           <div class="docs-step-card">
-            <h3>What v0.2 does not include</h3>
+            <h3>On master, not yet tagged</h3>
+            <pre><code>ACP + UCP protocol adapters
+MCP server (16 tools)
+read-only operator dashboard
+read-only catalog imports: Square,
+Shopify, BigCommerce, WooCommerce
+per-record API key salting
+spending-limit signal + opt-in
+enforcement
+Idempotency-Key on checkout
+checkout preview (read-only)
+reputation-aware search ranking
+checkout event ledger lookup
+inventory-conflict critical event</code></pre>
+          </div>
+          <div class="docs-step-card">
+            <h3>What it does not include</h3>
             <pre><code>seller payouts
 refunds or disputes
 tax calculation
 shipping labels
 full/certified ACP spec compliance
 external "UCP" standard conformance
-live/automatic merchant sync
-(Square spike is fixture-only, no live API)
-Shopify/BigCommerce/WooCommerce connectors
+automatic or scheduled merchant sync
+(imports are operator-triggered and
+read-only; fixtures by default)
+auctions + multi-seller carts
 human-first marketplace UI</code></pre>
           </div>
         </div>

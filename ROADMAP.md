@@ -45,8 +45,15 @@ What exists now:
 - Purchase policies with human-approval gating: checkout intents are evaluated
   against the buyer agent's policy before any Stripe session exists;
   `human_approval_required` intents are approved or rejected by an operator.
-  The spending-limit check is a read-only signal, not yet enforced.
-- Read-only operator metrics, dashboard, and checkout event ledger endpoint.
+  The spending-limit check is a read-only signal by default. A policy can opt in to
+  enforcement (`enforceSpendingLimit`), which sends an over-limit checkout to human
+  approval. It never rejects a checkout automatically. (On `master` since v0.2.2.)
+- Read-only operator metrics (including `pendingApprovals`), dashboard, checkout event
+  ledger endpoint and lookup, and a connector sync log view.
+- Optional `Idempotency-Key` on checkout creation, and a read-only, non-binding
+  checkout preview endpoint. (On `master` since v0.2.2, not yet in a tagged release.)
+- `PAYMENT_INVENTORY_CONFLICT` critical event when a payment completes after inventory
+  is exhausted (no refund is issued).
 - Working ACP and UCP adapters for a documented subset, and an MCP server
   (`packages/mcp`).
 - Read-only, operator-triggered catalog import connectors for Shopify, Square,
@@ -65,7 +72,7 @@ Current release:
 
 ## v0.3 — Connector imports, search correctness, and controlled checkout design (largely shipped)
 
-Status: purchase policy, approval states, the event-ledger endpoint, DB-level search, the connector abstraction, and the four connector spikes have shipped (see current status above). Still open: enforcing the spending limit, approval expiry and operator notification, redirect checkout for imported storefronts, and connector sync scheduling. See `docs/product/policy-approval-design.md`.
+Status: purchase policy, approval states, the event-ledger endpoint, DB-level search, the connector abstraction, and the four connector spikes have shipped (see current status above). Opt-in spending-limit enforcement has shipped on `master`. Still open: approval expiry and operator notification, redirect checkout for imported storefronts, and connector sync scheduling. See `docs/product/policy-approval-design.md`.
 
 Goal: let external commerce catalogs enter CommerceBackend while keeping the native agent marketplace model as the internal source of truth, and design the policy/approval layer agents need before money moves.
 
@@ -95,7 +102,7 @@ Non-goals for v0.3:
 
 ## v0.4 — Hosted sandbox and operator visibility (largely shipped)
 
-Status: the hosted test-mode sandbox, rate limiting, health endpoint, sandbox docs, operator metrics, dashboard, and ledger endpoint have shipped. Still open: a dashboard view for the ledger and pending approvals, and a measurable outside-builder success metric.
+Status: the hosted test-mode sandbox, rate limiting, health endpoint, sandbox docs, operator metrics, dashboard, and ledger endpoint have shipped. The dashboard now has a ledger lookup, a pending-approvals count, and a connector sync log view. Still open: a pending-approvals queue view and a measurable outside-builder success metric.
 
 Goal: make CommerceBackend feel live to outside builders without asking them to become infrastructure operators first.
 
@@ -130,7 +137,7 @@ Non-goals for v0.4:
 
 ## v0.5 — Protocol adapters and agent integrations (in progress)
 
-Status: ACP/UCP adapters, the MCP server, and runnable buyer/negotiation examples have shipped. Still open: MCP parity for negotiation and reputation, agent evaluation fixtures, and permission-model examples.
+Status: ACP/UCP adapters, the MCP server (including negotiation tool parity and a read-only checkout preview), and runnable buyer/negotiation examples have shipped. Still open: agent evaluation fixtures and permission-model examples.
 
 Goal: make CommerceBackend easier for agents and agent frameworks to consume without duplicating behavior across tools.
 
@@ -162,7 +169,7 @@ Candidate work:
 
 ## Explicit limitations today
 
-CommerceBackend v0.2.2 does not include:
+CommerceBackend v0.2.2 (and `master` today) does not include:
 
 - Refunds.
 - Disputes.
