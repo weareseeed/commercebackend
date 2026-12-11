@@ -12,8 +12,8 @@ Two gaps affect agents that call the checkout API.
    push the buyer into `SPENDING_LIMIT_EXCEEDED`. For offer checkouts, the retry
    fails with `OFFER_ALREADY_CHECKED_OUT`, which hides that the first request
    succeeded.
-   *Status: found by reading `checkout.service.ts`. Not yet reproduced against a
-   running API. Task 1 reproduces it before any code changes.*
+   *Status: reproduced on `master` at `b8ccb60` (PostgreSQL 16.15, mock Stripe,
+   sandbox mode). Details in `tasks.md`, task 1.*
 2. **No way to ask "would this be approved?" without committing.** An agent
    learns the policy decision only after it creates an intent. That creates a
    row, may hold an offer in `checkout_pending`, counts toward spend, and for
