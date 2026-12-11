@@ -52,7 +52,7 @@ console.<span class="code-function">log</span>(<span class="code-string">\`Match
     body: JSON.<span class="code-function">stringify</span>({
       quantity: <span class="code-keyword">1</span>,
       priceAmount: <span class="code-keyword">12500</span>,
-      expiresAt: <span class="code-string">'2027-06-30T23:59:59Z'</span>
+      expiresAt: <span class="code-keyword">new</span> <span class="code-function">Date</span>(Date.<span class="code-function">now</span>() + <span class="code-keyword">24</span> * <span class="code-keyword">60</span> * <span class="code-keyword">60</span> * <span class="code-keyword">1000</span>).<span class="code-function">toISOString</span>() <span class="code-comment">// at most 7 days out</span>
     })
   }
 ).<span class="code-function">then</span>(res =&gt; res.<span class="code-function">json</span>());
