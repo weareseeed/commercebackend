@@ -53,6 +53,11 @@ Shipped on `master` since v0.2.2 (not yet tagged). PR numbers refer to
   negotiation endpoints (#221).
 
 ### Changed
+- Checkout creation reads the purchase policy through its transaction client. It
+  previously used the root client inside the transaction, which took a second
+  database connection per request; with 12 or more concurrent checkouts on one
+  listing the connection pool ran out and requests failed with HTTP 500
+  ("Transaction already closed"). No API or schema change.
 - Listing search runs in PostgreSQL instead of an in-memory scan (#148).
 - API keys use a per-record salt; legacy keys keep working (#155).
 - Rate limiting is skipped under Vitest, and proxy trust is configurable through

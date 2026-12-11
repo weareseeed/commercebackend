@@ -2773,6 +2773,37 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
       });
     });
 
+    describe('checkout creation uses one database connection per request', () => {
+      // The mocked $transaction normally hands back the same object as the root
+      // client, which hides a query that escapes the transaction. Give the
+      // transaction its own client here so an escaping query is visible.
+      it('reads the purchase policy through the transaction client, not the root client', async () => {
+        seedAutoApprovePolicy(buyerId);
+        // Call the underlying implementation, not the root mock, so the two stay separate.
+        const policyRead = vi.mocked(prisma.purchasePolicy.findFirst).getMockImplementation()!;
+        const txPolicyRead = vi.fn(policyRead as any);
+        const tx = { ...prisma, purchasePolicy: { ...prisma.purchasePolicy, findFirst: txPolicyRead } };
+        vi.mocked(prisma.$transaction).mockImplementationOnce((async (cb: any) => cb(tx)) as any);
+        vi.mocked(prisma.purchasePolicy.findFirst).mockClear();
+
+        const response = await app.inject({
+          method: 'POST',
+          url: '/v1/checkout-intents',
+          headers: { authorization: `Bearer ${buyerKey}` },
+          payload: {
+            listingId: testListingId,
+            quantity: 1,
+            successUrl: 'http://localhost:3000/success',
+            cancelUrl: 'http://localhost:3000/cancel',
+          },
+        });
+
+        expect(response.statusCode).toBe(201);
+        expect(txPolicyRead).toHaveBeenCalledTimes(1);
+        expect(prisma.purchasePolicy.findFirst).not.toHaveBeenCalled();
+      });
+    });
+
     describe('POST /v1/checkout-intents/preview', () => {
       const previewBody = () => ({ listingId: testListingId, quantity: 1 });
 
