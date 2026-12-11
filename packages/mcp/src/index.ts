@@ -14,7 +14,7 @@ export type { ToolDefinition, ToolContext, ToolTextResult } from './tools.js';
 export { resourceDefinitions, readResourceText } from './resources.js';
 
 const SERVER_NAME = 'commercebackend-mcp';
-const SERVER_VERSION = '0.2.2';
+const SERVER_VERSION = '0.3.0';
 
 export interface BuiltServer {
   server: McpServer;

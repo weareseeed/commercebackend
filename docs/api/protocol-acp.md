@@ -1,4 +1,4 @@
-# ACP Protocol Adapter (v0.2 scoped subset)
+# ACP Protocol Adapter (scoped subset)
 
 > **Scope note:** This is CommerceBackend's own scoped subset of the public
 > [Agentic Commerce Protocol (ACP)](https://github.com/agenticcommerceprotocol)

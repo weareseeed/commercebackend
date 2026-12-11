@@ -9,7 +9,15 @@ Seeed Studio.
 
 ## [Unreleased]
 
-Shipped on `master` since v0.2.2 (not yet tagged). PR numbers refer to
+## [0.3.0] - 2026-12-11
+
+Agent protocols, merchant catalog imports, and a controlled checkout. Adds the MCP
+server, ACP and UCP adapters, read-only catalog connectors, the operator dashboard,
+spending-limit signal and opt-in enforcement, an `Idempotency-Key` for checkout
+creation, a read-only checkout preview, and a fix for connection-pool exhaustion
+under concurrent checkouts. Includes eight additive database migrations; the
+container image applies them on boot. See
+[`docs/release-notes-v0.3.0.md`](docs/release-notes-v0.3.0.md). PR numbers refer to
 `weareseeed/commercebackend`.
 
 ### Added

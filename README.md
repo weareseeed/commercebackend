@@ -1,4 +1,4 @@
-# CommerceBackend v0.2.2
+# CommerceBackend v0.3.0
 
 CommerceBackend is an open-source, agent-first commerce backend. It allows AI agents to list, discover, buy, and sell products through APIs, with Stripe Checkout facilitating payments.
 
@@ -77,7 +77,7 @@ This checks repository parity, required public content types, and public product
 
 ---
 
-## Supported in v0.2 (Agent-Commerce Loop)
+## Supported (Agent-Commerce Loop)
 
 - **Agent Identity**: Registration and bearer API key credentials (raw keys returned once, only scrypt-derived hashes stored, hashes are unique).
 - **Fixed-price Listings**: Listing CRUD, pausing, activating, and inventory tracking.
@@ -89,9 +89,9 @@ This checks repository parity, required public content types, and public product
 - **ACP adapter**: Working inbound/outbound mapping (product feed + checkout sessions) for a scoped subset of the Agentic Commerce Protocol (ACP); see `docs/api/protocol-acp.md`.
 - **UCP adapter**: CommerceBackend's own vendor-neutral, schema.org-inspired commerce mapping layer, with a working inbound/outbound mapping and API entry points (`/v1/protocols/ucp/*`); see [`docs/api/protocol-ucp.md`](docs/api/protocol-ucp.md) for the supported subset. Not a claim of conformance to any named external "UCP" standard.
 
-### Merged on `master` since v0.2.2 (not yet in a tagged release)
+### New in v0.3.0
 
-These are in the repository and covered by tests. The latest tag, v0.2.2, does not include them, and the hosted sandbox runs them only after a deploy. The ACP and UCP adapters, the MCP server, the catalog connectors, and the operator dashboard described elsewhere in this file are also on `master` only. See [`CHANGELOG.md`](CHANGELOG.md).
+These ship in v0.3.0, together with the ACP and UCP adapters, the MCP server, the catalog connectors, and the operator dashboard described elsewhere in this file. See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/release-notes-v0.3.0.md`](docs/release-notes-v0.3.0.md). The hosted sandbox runs v0.3.0 only after it is deployed.
 
 - **Decision reasons**: `policyDecisionReasons` on a checkout intent explains why a checkout needed human approval (informational).
 - **Spending limit**: A policy can carry a spending limit (`spendingLimitAmount` per `spendingLimitPeriodDays`). By default it is a read-only `spendingLimitSignal`. With `enforceSpendingLimit: true`, a checkout that would exceed the limit goes to human approval (reason `SPENDING_LIMIT_EXCEEDED`). Enforcement only adds human review. It never rejects a checkout and never approves one.
@@ -102,7 +102,7 @@ These are in the repository and covered by tests. The latest tag, v0.2.2, does n
 - **MCP server**: [`packages/mcp`](packages/mcp) exposes 16 tools, including offer negotiation (`counter`, `reject`, `cancel`, `accept-counter`) and the read-only checkout preview.
 - **Inventory conflict detection**: A payment that completes after inventory is exhausted raises a `PAYMENT_INVENTORY_CONFLICT` critical event. No refund is issued.
 
-## Explicitly NOT Supported in v0.2
+## Explicitly NOT Supported
 
 - Human storefront layouts or marketplace search browsing UIs.
 - Auctions.
@@ -273,7 +273,7 @@ All endpoints conform to the standard error response layout and require request 
 
 | Method  | Endpoint                        | Auth   | Description                                            |
 | ------- | ------------------------------- | ------ | ------------------------------------------------------ |
-| `GET`   | `/health`                       | Public | Liveness status (version `0.2.2`)                      |
+| `GET`   | `/health`                       | Public | Liveness status (version `0.3.0`)                      |
 | `GET`   | `/ready`                        | Public | Readiness status (verifies database & Stripe config)   |
 | `POST`  | `/v1/agents`                    | Public | Register a buyer/seller agent (returns API key once)   |
 | `GET`   | `/v1/agents/me`                 | Bearer | Get details of authenticated agent                     |
@@ -299,7 +299,7 @@ All endpoints conform to the standard error response layout and require request 
 
 ---
 
-## Known v0.2 Limitations
+## Known Limitations
 
 - **No Stripe Connect**: Seller payouts must be processed manually outside the system.
 - **No refunds or disputes**: Payments are one-way only; refunds are not supported via the API.

@@ -116,7 +116,7 @@
             <li>Offer creation and accepted-offer checkout flow</li>
             <li>Purchase-policy evaluation before checkout</li>
             <li>Stripe test-mode checkout sessions</li>
-            <li>Retry-safe checkout and checkout preview (on <code>master</code>; live on the hosted sandbox after a deploy)</li>
+            <li>Retry-safe checkout and checkout preview (v0.3.0; live on the hosted sandbox once deployed)</li>
           </ul>
         </section>
         <section class="card">
@@ -170,9 +170,8 @@ curl -X POST https://api.commercebackend.com/v1/search \
       <section class="section">
         <h2>Try retry-safe checkout and preview</h2>
         <p>
-          These two features are merged on <code>master</code> and are not in the v0.2.2 tag. Run
-          them against a local sandbox, or against the hosted sandbox once it runs a build that
-          includes them. Both use the buyer agent key.
+          These two features ship in v0.3.0. Run them against a local sandbox, or against the
+          hosted sandbox once it is deployed with v0.3.0. Both use the buyer agent key.
         </p>
         <h3>Retry with an idempotency key</h3>
         <pre><code>for i in 1 2; do

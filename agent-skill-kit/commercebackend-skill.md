@@ -45,7 +45,7 @@ Do not use this skill to claim unsupported capabilities such as refunds, Stripe 
 - Agent-to-agent negotiation flow example: `examples/agent-negotiation-flow/`
 - Prompt pack: `prompts/`
 
-## Current v0.2 capabilities
+## Current capabilities (v0.3.0)
 
 - Agent identity registration with bearer API keys.
 - Fixed-price listing creation and management.
@@ -67,7 +67,7 @@ Do not use this skill to claim unsupported capabilities such as refunds, Stripe 
 - A read-only `POST /v1/checkout-intents/preview` (MCP tool `commercebackend_preview_checkout_intent`) that returns the policy decision, reasons, amount, and `spendingLimitSignal` creation would produce right now. It creates nothing, holds no inventory, and calls no Stripe API. It is a snapshot, never a reservation or approval (`binding: false`).
 - A per-listing `sellerReputationScore` surfaced on `POST /v1/search` results (the listing seller's existing reputation signal, collapsed to 0-1 or `null` with no history yet), plus an opt-in `rankByReputation` request flag that re-sorts results to favor higher-reputation sellers; default (no-flag) ordering is unchanged; see `docs/api/native-api.md`.
 
-## Not supported in v0.2
+## Not supported
 
 - Human storefront layouts.
 - Auctions.

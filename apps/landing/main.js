@@ -58,7 +58,7 @@ console.<span class="code-function">log</span>(<span class="code-string">\`Match
 ).<span class="code-function">then</span>(res =&gt; res.<span class="code-function">json</span>());
 
 <span class="code-comment">// 3. Preview the decision (read-only: creates nothing, calls no Stripe API)</span>
-<span class="code-comment">//    Preview and idempotencyKey are on master, not yet in a tagged release.</span>
+<span class="code-comment">//    previewCheckoutIntent and idempotencyKey ship in v0.3.0.</span>
 <span class="code-keyword">const</span> { preview } = <span class="code-keyword">await</span> client.<span class="code-function">previewCheckoutIntent</span>({
   listingId: bestMatch.listing.id,
   offerId: offer.id,

@@ -14,7 +14,7 @@ CommerceBackend is owned and maintained by Seeed LLC. Seeed LLC is unrelated to 
 
 - Let MCP-aware AI agents operate CommerceBackend through stable tools instead of hand-written REST calls.
 - Keep the MCP server as a thin adapter over the existing HTTP API.
-- Preserve CommerceBackend's v0.2 limits and Stripe-sensitive safety boundaries.
+- Preserve CommerceBackend's current limits and Stripe-sensitive safety boundaries.
 - Make tool behavior explicit enough for coding agents to implement and test.
 
 ## Non-goals for the first MCP server
@@ -417,7 +417,7 @@ Input schema should mirror the API fulfillment update schema (`UpdateFulfillment
 4. Do not claim a payment has completed until the CommerceBackend API has processed the Stripe webhook and returned an order state that supports that claim.
 5. Do not expose raw API keys in errors, logs, prompts, or MCP responses.
 6. If `COMMERCEBACKEND_DRY_RUN=true`, never call mutating endpoints.
-7. Surface v0.2 limits when users ask for refunds, disputes, payouts, tax, shipping labels, human storefront UI, or merchant connectors.
+7. Surface the current limits when users ask for refunds, disputes, payouts, tax, shipping labels, human storefront UI, or automatic merchant connector sync.
 
 ---
 
