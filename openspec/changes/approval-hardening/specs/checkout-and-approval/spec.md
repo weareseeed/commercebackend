@@ -1,19 +1,3 @@
-## MODIFIED Requirements
-
-### Requirement: Spending limit is advisory
-When a policy sets `enforceSpendingLimit` and `spendingLimitSignal.wouldExceedLimit`
-is true, the system SHALL set the intent to `human_approval_required` with
-reason `SPENDING_LIMIT_EXCEEDED`. The system SHALL NOT auto-reject, and SHALL
-leave behavior unchanged for policies without the flag.
-
-#### Scenario: Enforced and over the limit
-- **WHEN** the policy has `enforceSpendingLimit` and the checkout would exceed the limit
-- **THEN** the intent is `human_approval_required` with reason `SPENDING_LIMIT_EXCEEDED`
-
-#### Scenario: Flag off
-- **WHEN** the policy does not set `enforceSpendingLimit`
-- **THEN** behavior is unchanged from today
-
 ## ADDED Requirements
 
 ### Requirement: Approval expiry
