@@ -22,3 +22,8 @@ Real-money processing, refunds, disputes, tax, payouts, the Cloud.
   `approval-hardening`, `inventory-conflict-operator-refund`,
   `publish-agent-packages`, `sandbox-success-metric`.
 - Approval: public announcement, tags, and releases need Seeed approval.
+
+## Status (2026-12-11)
+v0.3.0 is tagged and released. The hosted sandbox has not been redeployed from it:
+the v0.3.0 `Dockerfile` failed to build (fixed in #230) and the hosted API
+hostname is not serving a valid certificate. Remaining work is `tasks.md` section 5.

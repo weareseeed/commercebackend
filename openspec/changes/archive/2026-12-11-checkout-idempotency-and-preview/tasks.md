@@ -16,5 +16,6 @@
 
 ### Both
 - [x] 12. Docs and agent-facing assets in the same PRs: `docs/api/native-api.md`, `docs/api/mcp-tool-spec.md`, `docs/sandbox/README.md` (curl recipes), `agent-skill-kit/`, `prompts/`, `llms.txt`, `llms-full.txt`, `.well-known/commercebackend.json` (new capabilities) and the copies under `apps/landing/public/`, `CHANGELOG.md`
-- [x] 13. `pnpm verify` and `pnpm verify:discovery` (`pnpm verify:discovery:strict` runs after deploy and is **not** done)
-- [ ] 14. Deltas are folded into `openspec/specs/`. Archive this change when it ships (maintainers).
+- [x] 13. `pnpm verify` and `pnpm verify:discovery`. `pnpm verify:discovery:strict` passed against production on 2026-12-11.
+- [x] 14. Deltas are folded into `openspec/specs/` (`checkout-and-approval`: Idempotent checkout-intent creation, Read-only checkout preview; `protocols-and-mcp`: MCP idempotency and preview parity). Shipped in v0.3.0; change archived.
+- [x] 15. Found while testing against real PostgreSQL: checkout creation read the purchase policy through the root client inside its transaction, so each request needed two pool connections and 12 or more concurrent checkouts on one listing returned HTTP 500 on the default pool. Fixed in #224; regression test in #226.

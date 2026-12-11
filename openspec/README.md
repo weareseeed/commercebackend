@@ -25,3 +25,4 @@ are not built by the autonomous weekly routine. Seeed LLC is unrelated to Seeed
 Studio.
 
 Human-readable plan: [`docs/launch/launch-readiness-plan.md`](../docs/launch/launch-readiness-plan.md).
+Current handover: [`docs/launch/handover-2026-12-11.md`](../docs/launch/handover-2026-12-11.md).
