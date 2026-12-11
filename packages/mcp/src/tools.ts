@@ -3,6 +3,7 @@ import {
   CreateListingSchema,
   UpdateListingSchema,
   CreateOfferSchema,
+  CreateCounterOfferSchema,
   CreateCheckoutIntentSchema,
   UpdateFulfillmentSchema,
 } from '@commercebackend/schemas';
@@ -71,6 +72,23 @@ const CreateOfferInput = z.object({
 });
 
 const AcceptOfferInput = z.object({
+  offer_id: z.string().min(1, 'offer_id is required'),
+});
+
+const RejectOfferInput = z.object({
+  offer_id: z.string().min(1, 'offer_id is required'),
+});
+
+const CounterOfferInput = z.object({
+  offer_id: z.string().min(1, 'offer_id is required'),
+  counter: CreateCounterOfferSchema,
+});
+
+const AcceptCounterOfferInput = z.object({
+  offer_id: z.string().min(1, 'offer_id is required'),
+});
+
+const CancelOfferInput = z.object({
   offer_id: z.string().min(1, 'offer_id is required'),
 });
 
@@ -182,6 +200,55 @@ export const toolDefinitions = [
       return runMutation(config, 'POST', path, undefined, () => client.post(path));
     },
   } satisfies ToolDefinition<typeof AcceptOfferInput>,
+
+  {
+    name: 'commercebackend_reject_offer',
+    title: 'Reject a buyer offer',
+    description:
+      'Reject an offer as the buyer or the listing owner/seller agent. Maps to POST /v1/offers/:id/reject.',
+    inputSchema: RejectOfferInput,
+    mutating: true,
+    handler: async (args, { client, config }) => {
+      const path = `/v1/offers/${encodeURIComponent(args.offer_id)}/reject`;
+      return runMutation(config, 'POST', path, undefined, () => client.post(path));
+    },
+  } satisfies ToolDefinition<typeof RejectOfferInput>,
+
+  {
+    name: 'commercebackend_counter_offer',
+    title: 'Counter a buyer offer',
+    description: 'Counter an offer as the seller agent. Maps to POST /v1/offers/:id/counter.',
+    inputSchema: CounterOfferInput,
+    mutating: true,
+    handler: async (args, { client, config }) => {
+      const path = `/v1/offers/${encodeURIComponent(args.offer_id)}/counter`;
+      return runMutation(config, 'POST', path, args.counter, () => client.post(path, args.counter));
+    },
+  } satisfies ToolDefinition<typeof CounterOfferInput>,
+
+  {
+    name: 'commercebackend_accept_counter_offer',
+    title: 'Accept a counter-offer',
+    description: 'Accept a seller counter-offer as the buyer agent. Maps to POST /v1/offers/:id/accept-counter.',
+    inputSchema: AcceptCounterOfferInput,
+    mutating: true,
+    handler: async (args, { client, config }) => {
+      const path = `/v1/offers/${encodeURIComponent(args.offer_id)}/accept-counter`;
+      return runMutation(config, 'POST', path, undefined, () => client.post(path));
+    },
+  } satisfies ToolDefinition<typeof AcceptCounterOfferInput>,
+
+  {
+    name: 'commercebackend_cancel_offer',
+    title: 'Cancel an offer',
+    description: 'Cancel an offer as the buyer agent. Maps to POST /v1/offers/:id/cancel.',
+    inputSchema: CancelOfferInput,
+    mutating: true,
+    handler: async (args, { client, config }) => {
+      const path = `/v1/offers/${encodeURIComponent(args.offer_id)}/cancel`;
+      return runMutation(config, 'POST', path, undefined, () => client.post(path));
+    },
+  } satisfies ToolDefinition<typeof CancelOfferInput>,
 
   {
     name: 'commercebackend_create_checkout_intent',
