@@ -26,7 +26,7 @@
 Handover: `docs/launch/handover-2026-12-11.md`.
 
 - [x] 5.1 Fix the production `Dockerfile`: it did not build the four connector packages, so the v0.3.0 image failed at `tsc` (`TS2307`). Fixed in #230 and checked by replaying the build steps in a clean checkout.
-- [ ] 5.2 Add a CI job that builds the Docker image on pull requests, so a missing workspace package fails before release. CI does not build the image today.
+- [x] 5.2 Add a CI job that builds the Docker image on pull requests and pushes to `master`, so a missing workspace package fails before release. Job `docker-image` in `.github/workflows/ci.yml` runs `docker build` for the production Dockerfile and does not push the image or read secrets. It also runs on manual dispatch and skips the nightly schedule. Checked by replaying the Dockerfile builder and runner steps in a clean worktree (no Docker daemon in the sandbox).
 - [ ] 5.3 `[HUMAN]` Railway API service: add `STRIPE_SECRET_KEY` (an `sk_test_` key), `STRIPE_WEBHOOK_SECRET`, and `OPERATOR_API_KEY`. Production boot rejects live Stripe keys while `SANDBOX_MODE=true`.
 - [ ] 5.4 `[HUMAN]` Point the `api` DNS record at the CNAME target Railway shows for the custom domain, and confirm no `api` record points at a service the team does not own.
 - [ ] 5.5 Deploy the API from `master` at or after `e8cc62a`. Confirm migrations applied, `/health` reports the release version, `/ready` returns 200, and `scripts/smoke-sandbox.mjs` passes. Set `RUN_SEED=false` after the first boot.
