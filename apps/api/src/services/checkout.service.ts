@@ -7,6 +7,7 @@ import {
 } from '@commercebackend/schemas';
 import { createStripeCheckoutSession } from '@commercebackend/payments-stripe';
 import { ListingsService } from './listings.service';
+import { logStripeCheckoutSessionFailure } from './safe-stripe-error';
 import { AppError } from '../plugins/error-handler';
 
 type PolicyDecision = 'policy_approved' | 'human_approval_required' | 'no_policy';
@@ -327,17 +328,26 @@ export class CheckoutService {
         cancelUrl,
         idempotencyKey: `checkout_intent_stripe_${checkoutIntent.id}`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      // The error handler does not log AppError. Record redacted Stripe
+      // diagnostics before this becomes CHECKOUT_CREATION_FAILED.
+      const stripeError = logStripeCheckoutSessionFailure({
+        checkoutIntentId: checkoutIntent.id,
+        listingId: listing.id,
+        offerId: checkoutIntent.offerId || null,
+        error: err,
+      });
+
       await CheckoutService.markCheckoutFailedAndMaybeRevertOffer(
         checkoutIntent.id,
         checkoutIntent.offerId || null,
         checkoutIntent.buyerAgentId,
-        `Stripe checkout creation failure: ${err.message}`
+        `Stripe checkout creation failure: ${stripeError.message}`
       );
 
       throw new AppError(
         'CHECKOUT_CREATION_FAILED',
-        `Failed to create checkout session: ${err.message}`,
+        `Failed to create checkout session: ${stripeError.message}`,
         500
       );
     }

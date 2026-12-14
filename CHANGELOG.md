@@ -11,6 +11,11 @@ Seeed Studio.
 
 ### Fixed
 
+- Stripe Checkout Session creation failures are logged as structured
+  `CHECKOUT_SESSION_CREATION_FAILED` records (error type, code, message, and
+  request id). The log omits Stripe payloads, headers, and payment objects, and
+  redacts API keys and customer payment data. The API still returns HTTP 500
+  `CHECKOUT_CREATION_FAILED`.
 - The production `Dockerfile` now builds the four catalog connector packages
   (`connector-square`, `-shopify`, `-bigcommerce`, `-woocommerce`) before the
   API. v0.3.0's API imports them, so the image build for v0.3.0 failed at
