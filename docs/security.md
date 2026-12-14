@@ -11,6 +11,7 @@ This document explains the security architecture, authorization boundaries, and 
 - **Redaction**: The `apiKeyHash` and `apiKeySalt` fields are stripped from all outgoing agent responses (including agent creation and `GET /v1/agents/me`) and from application logs via Fastify's logger redaction.
 - **Timing Attacks**: A timing-safe comparison helper (`constantTimeEquals`) is used when comparing the recomputed hash to the stored one, and for the operator key, to prevent side-channel attacks.
 - **Log Hygiene**: Raw API keys, key hashes, key salts, and Authorization headers are automatically redacted from all application logs.
+- **Stripe session errors**: When Checkout Session creation fails, the API still returns HTTP 500 `CHECKOUT_CREATION_FAILED` and logs one structured `CHECKOUT_SESSION_CREATION_FAILED` line with the Stripe error type, code, message, and request id. Raw Stripe payloads, request headers, payment methods, and payment intents are not logged. Messages are scrubbed of secret keys (`sk_` / `rk_` / `pk_` / `whsec_` / `cb_`), bearer tokens, client secrets, email addresses, and card numbers before they are logged or returned.
 
 ---
 

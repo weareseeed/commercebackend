@@ -3585,6 +3585,107 @@ describe('CommerceBackend v0.1 API Integration Tests', () => {
       expect(failedIntent).toBeDefined();
     });
 
+    it('logs a redacted Stripe error when checkout session creation fails', async () => {
+      seedAutoApprovePolicy(localBuyerId);
+      const secretKey = 'sk_test_example';
+      const cardNumber = '4242424242424242';
+      const email = 'stripe-failure@example.com';
+      const clientSecret = 'pi_3ex_secret_example';
+      const webhookSecret = 'whsec_example';
+      const stripeError = Object.assign(
+        new Error(`Invalid API Key provided: ${secretKey}. Customer ${email} card ${cardNumber}`),
+        {
+          type: 'StripeInvalidRequestError',
+          code: 'api_key_expired',
+          requestId: 'req_checkout_session_create',
+          statusCode: 401,
+          param: 'line_items[0][price_data][currency]',
+          decline_code: 'expired_api_key',
+          headers: {
+            authorization: `Bearer ${secretKey}`,
+            'stripe-signature': webhookSecret,
+          },
+          raw: {
+            payment_method: {
+              card: { number: cardNumber, cvc: '123' },
+              billing_details: { email, name: 'Hidden Buyer' },
+            },
+          },
+          payment_method: { id: 'pm_hidden', card: { number: cardNumber } },
+          payment_intent: { client_secret: clientSecret },
+        }
+      );
+      vi.mocked(createStripeCheckoutSession).mockRejectedValueOnce(stripeError);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/v1/checkout-intents',
+          headers: { authorization: `Bearer ${localBuyerKey}` },
+          payload: {
+            listingId: localListingId,
+            quantity: 1,
+            successUrl: 'http://localhost/success',
+            cancelUrl: 'http://localhost/cancel',
+          },
+        });
+
+        expect(res.statusCode).toBe(500);
+        const body = JSON.parse(res.body);
+        expect(body.error.code).toBe('CHECKOUT_CREATION_FAILED');
+        expect(body.error.message).toBe(
+          'Failed to create checkout session: Invalid API Key provided: [REDACTED]. Customer [REDACTED_EMAIL] card [REDACTED_PAN]'
+        );
+        expect(body.error.message).not.toContain(secretKey);
+        expect(res.body).not.toContain(secretKey);
+        expect(res.body).not.toContain(cardNumber);
+        expect(res.body).not.toContain(email);
+        expect(res.body).not.toContain(clientSecret);
+        expect(res.body).not.toContain('req_checkout_session_create');
+
+        const failedIntent = mockDb.checkoutIntents.find((c) => c.status === 'failed');
+        expect(failedIntent).toBeDefined();
+
+        const line = errorSpy.mock.calls
+          .map((args) => args.map((part) => String(part)).join(' '))
+          .find((entry) => entry.includes('CHECKOUT_SESSION_CREATION_FAILED'));
+        expect(line).toBeDefined();
+        const parsed = JSON.parse(line as string);
+        expect(parsed).toMatchObject({
+          level: 'error',
+          code: 'CHECKOUT_SESSION_CREATION_FAILED',
+          checkoutIntentId: failedIntent.id,
+          listingId: localListingId,
+          offerId: null,
+          stripe: {
+            type: 'StripeInvalidRequestError',
+            code: 'api_key_expired',
+            requestId: 'req_checkout_session_create',
+            statusCode: 401,
+            param: 'line_items[0][price_data][currency]',
+            declineCode: 'expired_api_key',
+          },
+        });
+        for (const secret of [
+          secretKey,
+          cardNumber,
+          email,
+          clientSecret,
+          webhookSecret,
+          'pm_hidden',
+          'Hidden Buyer',
+          'authorization',
+          'payment_method',
+          'client_secret',
+        ]) {
+          expect(line).not.toContain(secret);
+        }
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
     it('should process duplicate webhooks idempotently without creating duplicate orders or double-decrementing stock', async () => {
       // 1. Create a listing with quantity 2
       const listing = await prisma.listing.create({
