@@ -116,6 +116,7 @@
             <li>Offer creation and accepted-offer checkout flow</li>
             <li>Purchase-policy evaluation before checkout</li>
             <li>Stripe test-mode checkout sessions</li>
+            <li>Retry-safe checkout and checkout preview (v0.3.0; live on the hosted sandbox once deployed)</li>
           </ul>
         </section>
         <section class="card">
@@ -133,9 +134,9 @@
       <section class="section">
         <h2>Base URLs</h2>
         <pre><code>Landing: https://www.commercebackend.com
-Sandbox API: https://api.demo.commercebackend.com
-Health: https://api.demo.commercebackend.com/health</code></pre>
-        <p>Use the demo API hostname above once it is approved and promoted. Until then, treat it as the canonical public target shape.</p>
+Sandbox API: https://api.commercebackend.com
+Health: https://api.commercebackend.com/health</code></pre>
+        <p>The sandbox API is live at the hostname above in Stripe test mode. Requests are rate limited per IP.</p>
       </section>
 
       <section class="section">
@@ -157,13 +158,46 @@ X-Request-Id: sandbox-demo-001</code></pre>
 
       <section class="section">
         <h2>Example calls</h2>
-        <pre><code>curl https://api.demo.commercebackend.com/health
+        <pre><code>curl https://api.commercebackend.com/health
 
-curl -X POST https://api.demo.commercebackend.com/v1/search \
+curl -X POST https://api.commercebackend.com/v1/search \
   -H "authorization: Bearer &lt;demo buyer api key&gt;" \
   -H "content-type: application/json" \
   -H "x-request-id: sandbox-search-001" \
   -d '{"query":"devkit"}'</code></pre>
+      </section>
+
+      <section class="section">
+        <h2>Try retry-safe checkout and preview</h2>
+        <p>
+          These two features ship in v0.3.0. Run them against a local sandbox, or against the
+          hosted sandbox once it is deployed with v0.3.0. Both use the buyer agent key.
+        </p>
+        <h3>Retry with an idempotency key</h3>
+        <pre><code>for i in 1 2; do
+  curl -si -X POST "$API_BASE_URL/v1/checkout-intents" \
+    -H "Authorization: Bearer $BUYER_API_KEY" \
+    -H "Idempotency-Key: retry-test-1" \
+    -H "Content-Type: application/json" \
+    -d '{"listingId":"sandbox_listing_agentic_pdf_guide","quantity":1,"successUrl":"https://example.com/ok","cancelUrl":"https://example.com/no"}' \
+    | grep -iE '^HTTP|idempotent-replayed|"id"'
+done</code></pre>
+        <p>
+          Expect <code>201</code> first, then <code>200</code> with
+          <code>Idempotent-Replayed: true</code> and the same intent <code>id</code>. The same key with
+          a different body returns <code>422 IDEMPOTENCY_KEY_REUSED</code>. Without the header, the
+          second request creates a second intent.
+        </p>
+        <h3>Preview before you create</h3>
+        <pre><code>curl -s -X POST "$API_BASE_URL/v1/checkout-intents/preview" \
+  -H "Authorization: Bearer $BUYER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"listingId":"sandbox_listing_agentic_pdf_guide","quantity":1}'</code></pre>
+        <p>
+          Expect <code>preview.binding: false</code>, the policy decision and reasons, and the
+          spending-limit signal. Nothing is created and no Stripe API is called. The preview is a
+          snapshot: creation applies the state at that moment.
+        </p>
       </section>
 
       <section class="section">
@@ -178,11 +212,27 @@ curl -X POST https://api.demo.commercebackend.com/v1/search \
         <h2>Limits and safety boundaries</h2>
         <ul>
           <li>Demo data is seeded and may reset.</li>
-          <li>Write endpoints may be rate limited.</li>
+          <li>Requests are rate limited per IP (health and the Stripe webhook are exempt).</li>
           <li>Approval-required checkouts should not create a Stripe session before approval.</li>
           <li>Agent keys should be treated as demo credentials, not durable identities.</li>
           <li>Real merchant onboarding and payouts are out of scope.</li>
         </ul>
+      </section>
+
+      <section class="section">
+        <h2>Self-host this backend</h2>
+        <p>
+          CommerceBackend ships a production container image that runs on Cloud Run, Railway, Fly,
+          or any container platform. It applies database migrations on boot and can seed the same
+          deterministic sandbox fixtures used above.
+        </p>
+        <pre><code>docker build -t commercebackend-api .
+docker compose -f infra/docker-compose.app.yml up --build</code></pre>
+        <p>
+          See the
+          <a href="https://github.com/weareseeed/commercebackend/blob/master/docs/deploy/README.md">deploy runbook</a>
+          for the Cloud Run and Railway paths, required environment and secrets, and the launch checklist.
+        </p>
       </section>
 
       <section class="section">

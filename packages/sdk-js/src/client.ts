@@ -30,6 +30,45 @@ export interface CreateCheckoutIntentInput {
   quantity: number;
   successUrl: string;
   cancelUrl: string;
+  offerId?: string;
+}
+
+export interface CreateCheckoutIntentOptions {
+  /**
+   * Optional `Idempotency-Key`: 1-255 characters from A-Z, a-z, 0-9, `_`, `.`,
+   * `:`, `-`. A retry with the same key and input returns the original intent
+   * instead of creating another. Use a new key for each distinct purchase.
+   */
+  idempotencyKey?: string;
+}
+
+export interface PreviewCheckoutIntentInput {
+  listingId: string;
+  quantity: number;
+  offerId?: string;
+}
+
+/** What creating a checkout intent would decide right now. Never binding. */
+export interface CheckoutPreview {
+  listingId: string;
+  quantity: number;
+  amountSubtotal: number;
+  amountTotal: number;
+  currency: string;
+  purchasePolicyId: string | null;
+  policyDecision: 'policy_approved' | 'human_approval_required' | 'no_policy';
+  policyDecisionReasons: string[];
+  requiresHumanApproval: boolean;
+  spendingLimitSignal: {
+    configured: boolean;
+    limitAmount: number | null;
+    periodDays: number | null;
+    periodSpendBeforeThisCheckout: number;
+    projectedPeriodSpend: number;
+    wouldExceedLimit: boolean;
+  };
+  binding: false;
+  evaluatedAt: string;
 }
 
 export interface SearchFilters {
@@ -123,8 +162,26 @@ export class CommerceBackendClient {
     });
   }
 
-  async createCheckoutIntent(input: CreateCheckoutIntentInput) {
+  async createCheckoutIntent(input: CreateCheckoutIntentInput, options: CreateCheckoutIntentOptions = {}) {
     return this.request<{ checkoutIntent: any }>('/v1/checkout-intents', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      // `!== undefined`, not truthiness: an empty key must reach the server and
+      // get INVALID_IDEMPOTENCY_KEY, not silently turn a retry-safe call into
+      // an unprotected one.
+      ...(options.idempotencyKey !== undefined
+        ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
+        : {}),
+    });
+  }
+
+  /**
+   * Read-only: what would creating this checkout decide right now? Creates
+   * nothing, holds nothing, and calls no payment API. The result is a snapshot,
+   * not a promise (`binding` is always false).
+   */
+  async previewCheckoutIntent(input: PreviewCheckoutIntentInput) {
+    return this.request<{ preview: CheckoutPreview }>('/v1/checkout-intents/preview', {
       method: 'POST',
       body: JSON.stringify(input),
     });

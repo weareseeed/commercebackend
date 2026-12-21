@@ -16,13 +16,14 @@ Use this path when you want the quickest local signal before making changes:
 ```bash
 pnpm install
 cp .env.example .env
-pnpm lint
-pnpm typecheck
-pnpm build
-NODE_ENV=test pnpm test
+pnpm verify
 ```
 
+`pnpm verify` runs `pnpm lint`, `pnpm typecheck`, `pnpm build`, and `NODE_ENV=test pnpm test`.
+
 Use `NODE_ENV=test pnpm test` so the test suite runs with the expected mocked test configuration instead of production-style Stripe/database validation.
+
+`pnpm typecheck` and `pnpm test` auto-build any missing workspace artifacts before they start. That build also generates the Prisma client for `@commercebackend/db`, so on a clean clone you should not need to run `pnpm build` manually just to make the standard verification commands work.
 
 ## Sandbox workflow
 
@@ -78,9 +79,18 @@ After the API is reachable at `http://localhost:4000`, run:
 node examples/agent-buyer-flow/buyer-offer-flow.mjs
 ```
 
+### 8. Run the agent negotiation walkthrough
+
+The same way, run the agent-to-agent negotiation example (offer → counteroffer → accept → checkout at the negotiated price):
+
+```bash
+node examples/agent-negotiation-flow/negotiation-flow.mjs
+```
+
 ## Standard workspace commands
 
 ```bash
+pnpm verify
 pnpm lint
 pnpm typecheck
 pnpm build
@@ -107,7 +117,7 @@ pnpm verify:discovery:strict
 - `/.well-known/commercebackend.json`
 - `/.well-known/agents.json`
 
-When strict parity fails, the verifier reports the first differing text line or the JSON fields that drifted so operators can confirm whether the repository or the public deployment is stale. If normalized content matches but raw bytes drift, it prints a warning with byte counts and line-ending style for follow-up.
+When strict parity fails, the verifier reports the first differing text line or the JSON fields that drifted so operators can confirm whether the repository or the public deployment is stale. If normalized content matches but raw bytes drift, it prints a warning with byte counts, line-ending style, and likely deploy/CDN follow-up for faster triage.
 
 ---
 

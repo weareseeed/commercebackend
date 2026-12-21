@@ -1,6 +1,6 @@
 {
   "name": "commercebackend-monorepo",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "author": "Seeed LLC",
   "license": "Apache-2.0",
@@ -36,17 +36,27 @@
   },
   "scripts": {
     "dev": "pnpm --filter @commercebackend/api dev",
+    "verify": "pnpm lint && pnpm typecheck && pnpm build && NODE_ENV=test pnpm test",
     "build": "pnpm -r build",
     "lint": "eslint . --ext .ts",
+    "pretypecheck": "node scripts/ensure-workspace-build.mjs",
     "typecheck": "pnpm -r typecheck",
+    "triage:dependency-log": "node scripts/triage-dependency-log.mjs",
     "verify:vitest-guard": "node scripts/verify-vitest-guard.mjs",
+    "pretest": "node scripts/ensure-workspace-build.mjs",
     "test": "vitest run",
     "selftest": "pnpm --filter @commercebackend/api selftest",
     "selftest:mock": "pnpm --filter @commercebackend/api selftest:mock",
     "selftest:stripe": "pnpm --filter @commercebackend/api selftest:stripe",
+    "selftest:square": "pnpm --filter @commercebackend/api selftest:square",
+    "selftest:shopify": "pnpm --filter @commercebackend/api selftest:shopify",
+    "selftest:bigcommerce": "pnpm --filter @commercebackend/api selftest:bigcommerce",
+    "selftest:woocommerce": "pnpm --filter @commercebackend/api selftest:woocommerce",
     "verify:discovery": "node scripts/verify-discovery-assets.mjs",
     "verify:discovery:public": "node scripts/verify-discovery-assets.mjs --public",
     "verify:discovery:strict": "node scripts/verify-discovery-assets.mjs --public --strict-parity",
+    "security:alerts:snapshot": "node scripts/dependabot-alert-snapshot.mjs",
+    "verify:github-metadata": "node scripts/verify-github-metadata.mjs",
     "db:migrate": "pnpm --filter @commercebackend/db migrate",
     "db:reset": "pnpm --filter @commercebackend/db reset",
     "db:seed": "pnpm --filter @commercebackend/db seed",
@@ -55,14 +65,14 @@
     "format": "prettier --write \"**/*.{ts,json,md,yml,yaml}\""
   },
   "devDependencies": {
-    "@types/node": "^25.9.3",
+    "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^6.19.0",
     "eslint": "^8.56.0",
-    "eslint-config-prettier": "^10.1.8",
-    "prettier": "^3.2.4",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
     "typescript": "^5.3.3",
     "tsx": "^4.7.0",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.7"
   }
 }

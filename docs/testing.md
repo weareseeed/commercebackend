@@ -7,13 +7,18 @@ This document describes the current verification workflow for CommerceBackend v0
 For code changes, run the standard workspace checks:
 
 ```bash
+pnpm verify
 pnpm lint
 pnpm typecheck
 pnpm build
 NODE_ENV=test pnpm test
 ```
 
+`pnpm verify` is the shortcut for the full local verification bundle shown above.
+
 Use `NODE_ENV=test pnpm test` so the suite runs with the expected mocked test configuration and does not depend on production-style Stripe validation.
+
+On a clean clone, `pnpm typecheck` and `pnpm test` auto-build missing workspace package outputs before they run. That build also generates the Prisma client.
 
 ## Automated Vitest suite
 
@@ -113,7 +118,7 @@ pnpm verify:discovery:public
 pnpm verify:discovery:strict
 ```
 
-`pnpm verify:discovery:strict` reports the first differing text line or the JSON fields that drifted, which helps distinguish a stale repository artifact from a stale public deployment. If normalized content matches but raw bytes drift, it also prints a warning with byte counts and line-ending style so operators can decide whether a literal-byte production follow-up is needed.
+`pnpm verify:discovery:strict` also checks the expected public content types for the canonical text and JSON endpoints, then reports the first differing text line or the JSON fields that drifted so maintainers can distinguish an incorrect header, stale repository artifact, or stale public deployment. If normalized content matches but raw bytes drift, it also prints a warning with byte counts, line-ending style, and likely deploy/CDN follow-up so operators can decide whether a literal-byte production follow-up is needed.
 
 ---
 
